@@ -12,7 +12,7 @@ import { CornerMarks } from './HudFrame.tsx';
 
 function greetings(): string[] {
   const name = callsign();
-  return [`Yes, ${name}?`, `At your service, ${name}.`, `Go ahead, ${name}.`];
+  return [`Hello ${name}. I'm here.`, `Yes ${name}, I'm listening.`, `Of course, ${name}. What can I do for you?`];
 }
 
 export function CommandDeck() {
@@ -36,7 +36,7 @@ export function CommandDeck() {
     onCommand: (text) => submitCommand(text),
     onWake: () => {
       const options = greetings();
-      const line = options[Math.floor(Math.random() * options.length)] ?? `Yes, ${callsign()}?`;
+      const line = options[Math.floor(Math.random() * options.length)] ?? `Hello ${callsign()}. I'm here.`;
       announce(line);
       if (!muted) speakLine(line);
     },

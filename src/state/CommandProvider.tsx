@@ -226,7 +226,7 @@ export function CommandProvider({ children }: ProviderProps) {
   useEffect(() => {
     const count = tasks.filter((task) => isOverdue(task, new Date())).length;
     if (overdueRef.current !== null && overdueRef.current > 0 && count === 0) {
-      const clear = `Board is clean, ${callsign()}.`;
+      const clear = `That's everything, ${callsign()}. The board is clear. Well done.`;
       announce(clear);
       if (!muted && !isQuiet(new Date())) {
         playChime();
@@ -315,7 +315,7 @@ export function CommandProvider({ children }: ProviderProps) {
           threadRef.current = [...threadRef.current, userTurn, replyTurn].slice(-8);
         };
         if (isDismiss(command)) {
-          say('Very good, Sir.');
+          say(`Of course, ${callsign()}. I'll be right here when you need me.`);
           return 'dismiss';
         }
         const place = async (directive: Directive, force: boolean): Promise<'held' | 'saved'> => {
@@ -345,14 +345,14 @@ export function CommandProvider({ children }: ProviderProps) {
             }
             pendingRef.current = null;
             setHold(null);
-            say(`Logged, ${callsign()}.`);
+            say(`All saved for you, ${callsign()}.`);
             return 'continue';
           }
           if (pending.kind === 'clash') {
             await place({ ...pending.draft, due_at: pending.suggested, reminder_at: pending.suggested }, true);
             pendingRef.current = null;
             setHold(null);
-            say(`Shifted to ${clockLabel(new Date(pending.suggested))}, ${callsign()}.`);
+            say(`I've moved it to ${clockLabel(new Date(pending.suggested))} for you, ${callsign()}.`);
             return 'continue';
           }
         }
@@ -360,7 +360,7 @@ export function CommandProvider({ children }: ProviderProps) {
           if (pending.kind === 'clash') await place(pending.draft, true);
           pendingRef.current = null;
           setHold(null);
-          say(pending.kind === 'clash' ? `Original time kept, ${callsign()}.` : `Standing by, ${callsign()}.`);
+          say(pending.kind === 'clash' ? `Of course. I'll keep the time you chose, ${callsign()}.` : `That's all right, ${callsign()}. I'm here.`);
           return 'continue';
         }
         if (pending?.kind === 'time') {
@@ -376,7 +376,7 @@ export function CommandProvider({ children }: ProviderProps) {
             }
             pendingRef.current = null;
             setHold(null);
-            say(`Armed for ${clockLabel(when)}, ${callsign()}.`);
+            say(`Lovely. I'll remind you at ${clockLabel(when)}, ${callsign()}.`);
             return 'continue';
           }
         }
@@ -385,7 +385,7 @@ export function CommandProvider({ children }: ProviderProps) {
           saveCallsign(renamed);
           const next = callsign();
           setSpokenNameState(next);
-          say(`Very well. I will call you ${next}.`);
+          say(`What a nice name. I'll call you ${next}.`);
           return 'continue';
         }
         const scope = planScope(command);
@@ -407,12 +407,12 @@ export function CommandProvider({ children }: ProviderProps) {
           if (screen === 'clear') document.getElementById('task-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           say(
             screen === 'matrix'
-              ? `The matrix is up, ${callsign()}.`
+              ? `Here are your habits, ${callsign()}.`
               : screen === 'late'
-                ? `Only the late contacts, ${callsign()}.`
+                ? `These are the ones that could use a little care, ${callsign()}.`
                 : screen === 'clear'
-                  ? `Board view cleared, ${callsign()}.`
-                  : `The queue is up, ${callsign()}.`,
+                  ? `All tucked away, ${callsign()}.`
+                  : `Here's your list, ${callsign()}.`,
           );
           return 'continue';
         }
@@ -420,7 +420,7 @@ export function CommandProvider({ children }: ProviderProps) {
         if (pulled) {
           const found = resolveTask(tasksRef.current, pulled, lastSubjectRef.current);
           if (!found) {
-            say(`I cannot find ${pulled}, ${callsign()}.`);
+            say(`I couldn't find ${pulled}, ${callsign()}. Tell me a little more and I'll look again.`);
             return 'continue';
           }
           lastSubjectRef.current = found.id;
@@ -431,7 +431,7 @@ export function CommandProvider({ children }: ProviderProps) {
         if (wantsReminder(command)) {
           const drafted = fallbackDirective(command, new Date());
           if (!drafted.due_at) {
-            const speech = `What time, ${callsign()}?`;
+            const speech = `Of course, ${callsign()}. What time would you like?`;
             pendingRef.current = { kind: 'time', title: drafted.title, priority: drafted.priority, category: drafted.category };
             setHold({ kind: 'time', speech, lines: [] });
             say(speech);
@@ -493,12 +493,12 @@ export function CommandProvider({ children }: ProviderProps) {
         }
         const order = parseOrder(command);
         if (order.kind === 'status') {
-          say(morningBrief(tasksRef.current, habitsRef.current, new Date()).replace('Good morning, Sir.', 'Status, Sir.'));
+          say(morningBrief(tasksRef.current, habitsRef.current, new Date()).replace(`Good morning, ${callsign()}.`, `Here's how your day looks, ${callsign()}.`));
           return 'continue';
         }
         if (order.kind === 'streak') {
           const habit = matchHabit(habitsRef.current, order.query);
-          say(habit ? `${habit.name} streak is ${streakCount(habit.completions, new Date())}, Sir.` : `No protocol matches ${order.query}.`);
+          say(habit ? `${habit.name} is on a ${streakCount(habit.completions, new Date())} day streak, ${callsign()}. That's wonderful.` : `I couldn't find that habit, ${callsign()}.`);
           return 'continue';
         }
         if (order.kind === 'finish') {
@@ -506,28 +506,28 @@ export function CommandProvider({ children }: ProviderProps) {
           if (habit) {
             const today = dayKey(new Date());
             if (!habit.completions.includes(today)) toggleHabit(habit.id, today);
-            say(`${habit.name} marked for today, Sir.`);
+            say(`Done. I've marked ${habit.name} for today, ${callsign()}.`);
             return 'continue';
           }
           const found = resolveTask(tasksRef.current, order.query, lastSubjectRef.current);
           if (!found) {
-            say(`No open mission matches ${order.query}.`);
+            say(`I couldn't find that one, ${callsign()}.`);
             return 'continue';
           }
           lastSubjectRef.current = found.id;
           completeTask(found.id);
-          say(`${found.title} complete, Sir.`);
+          say(`${found.title} is done, ${callsign()}. Nicely handled.`);
           return 'continue';
         }
         if (order.kind === 'move') {
           const found = resolveTask(tasksRef.current, order.query, lastSubjectRef.current);
           if (!found) {
-            say(`No open mission matches ${order.query}.`);
+            say(`I couldn't find that one, ${callsign()}.`);
             return 'continue';
           }
           lastSubjectRef.current = found.id;
           snoozeTask(found.id, 'tomorrow');
-          say(`${found.title} moved to tomorrow, Sir.`);
+          say(`I've moved ${found.title} to tomorrow for you, ${callsign()}.`);
           return 'continue';
         }
         const clauses = order.kind === 'chain' ? order.clauses : [command];
@@ -569,7 +569,7 @@ export function CommandProvider({ children }: ProviderProps) {
       const habit = createHabit(userIdRef.current ?? 'local', clean);
       await getRepository().saveHabit(habit);
       setHabits((prev) => [habit, ...prev]);
-      announce(`Protocol online, Sir. ${clean} added to the daily matrix.`);
+      announce(`That's a lovely one. I've added ${clean} for you.`);
     },
     [announce],
   );
@@ -612,14 +612,14 @@ export function CommandProvider({ children }: ProviderProps) {
     const title = kind === 'task' ? tasksRef.current.find((task) => task.id === id)?.title : habitsRef.current.find((habit) => habit.id === id)?.name;
     if (!title) return;
     setFocus({ kind, id, title, endsAt: Date.now() + minutes * 60_000 });
-    const text = `Focus protocol engaged, Sir. ${minutes} minutes on ${title}.`;
+    const text = `I'm right here with you, ${callsign()}. ${minutes} quiet minutes for ${title}.`;
     announce(text);
     if (!muted && !isQuiet(new Date())) speakLine(text);
   }, [announce, muted]);
 
   const cancelFocus = useCallback(() => {
     setFocus(null);
-    announce('Focus protocol aborted, Sir.');
+    announce(`That's all right, ${callsign()}. We can stop here.`);
   }, [announce]);
 
   useEffect(() => {
@@ -632,7 +632,7 @@ export function CommandProvider({ children }: ProviderProps) {
         const today = dayKey(new Date());
         if (habit && !habit.completions.includes(today)) toggleHabit(habit.id, today);
       }
-      const text = 'Protocol complete, Sir.';
+      const text = `That's the time, ${callsign()}. You did beautifully.`;
       announce(text);
       if (!muted && !isQuiet(new Date())) speakLine(text);
       setFocus(null);

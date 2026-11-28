@@ -90,6 +90,6 @@ export function isDueByEndOfToday(iso: string, now: Date): boolean {
 }
 
 export function confirmationFor(date: Date | null): string {
-  if (!date) return 'Directive logged, Sir. Standing by without a time window.';
-  return `Directive logged, Sir. Reminder armed for ${format(date, 'HH:mm')} hours.`;
+  if (!date) return `I've kept that for you. Just tell me a time whenever you're ready.`;
+  return `I've got that. I'll gently remind you at ${format(date, 'HH:mm')}.`;
 }

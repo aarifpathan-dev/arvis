@@ -104,7 +104,7 @@ export function clockFrom(text: string, now: Date): Date | null {
 }
 
 export function clashSpeech(other: string, suggested: Date): string {
-  return `That overlaps ${other}, ${callsign()}. I can move it to ${format(suggested, 'HH:mm')}.`;
+  return `That sits a little close to ${other}, ${callsign()}. I can tuck it in at ${format(suggested, 'HH:mm')} if you'd like.`;
 }
 
 export function findClash(tasks: Task[], dueIso: string): { other: Task; suggested: Date } | null {
@@ -163,7 +163,7 @@ export function usualLine(tasks: Task[], now: Date): string | null {
   if (!hit?.pattern) return null;
   if (now.getHours() < hit.pattern.hour && !isOverdue(hit.task, now)) return null;
   const hour = String(hit.pattern.hour).padStart(2, '0');
-  return `You usually close ${hit.task.title} around ${hour}:00, ${callsign()}. It is still open.`;
+  return `You usually take care of ${hit.task.title} around ${hour}:00, ${callsign()}. It's still here whenever you're ready.`;
 }
 
 function slotStart(now: Date, scope: 'evening' | 'day' | 'tomorrow'): Date {
@@ -201,9 +201,9 @@ export function draftPlan(tasks: Task[], habits: Habit[], now: Date, scope: 'eve
 
 export function planSpeech(lines: PlanLine[], scope: 'evening' | 'day' | 'tomorrow'): string {
   const name = callsign();
-  if (lines.length === 0) return `The board is clear, ${name}. Nothing to plan.`;
+  if (lines.length === 0) return `You're all clear, ${name}. There's nothing I need to plan.`;
   const spoken = lines.map((line, index) => `${index + 1}, ${line.title} at ${format(new Date(line.due_at), 'HH:mm')}`).join('. ');
-  return `Three moves for the ${scope}, ${name}. ${spoken}. Say do it, and I will log them.`;
+  return `I have a gentle plan for the ${scope}, ${name}. ${spoken}. Say do it, and I'll save them for you.`;
 }
 
 export function dossierLine(task: Task, now: Date): string {
@@ -211,11 +211,11 @@ export function dossierLine(task: Task, now: Date): string {
   const late = isOverdue(task, now);
   const touched = format(new Date(task.updated_at), 'HH:mm');
   const next = late
-    ? 'Close it, or push it one hour.'
+    ? `It's running a little late. You can close it, or I can move it an hour.`
     : task.due_at
-      ? `It comes due at ${format(new Date(task.due_at), 'HH:mm')}.`
-      : 'It has no clock. Give it a time.';
-  return `${task.title}. ${late ? 'This is past its window.' : 'This is still live.'} Last touched at ${touched}. ${next} ${name}.`;
+      ? `It's set for ${format(new Date(task.due_at), 'HH:mm')}.`
+      : `It doesn't have a time yet. Tell me when, and I'll hold it.`;
+  return `${task.title}, ${name}. ${late ? 'This one could use a little care.' : 'This one is still with you.'} You last touched it at ${touched}. ${next}`;
 }
 
 export function directiveFrom(title: string, due: Date | null, source: string): Directive {
@@ -268,9 +268,9 @@ export function weeklyCopy(tasks: Task[], habits: Habit[], now: Date): string {
     .map((habit) => ({ habit, streak: streakCount(habit.completions, now) }))
     .filter((item) => item.streak > 0 && (!item.habit.completions.includes(today) || !item.habit.completions.includes(yesterday)))
     .sort((a, b) => b.streak - a.streak)[0];
-  const peakLine = peak ? `You finish most often around ${String(peak[0]).padStart(2, '0')}:00.` : 'No finish hour stands out yet.';
-  const streakLine = fragile ? `${fragile.habit.name} is the streak closest to a break, at ${fragile.streak}.` : 'No streak is close to breaking.';
-  return `Weekly brief, ${name}. ${closed.length} missions closed. ${peakLine} ${streakLine}`;
+  const peakLine = peak ? `You tend to finish things around ${String(peak[0]).padStart(2, '0')}:00.` : `There's no favorite hour yet, and that's fine.`;
+  const streakLine = fragile ? `${fragile.habit.name} has a lovely ${fragile.streak} day streak. A small check today would keep it.` : `Your streaks are holding nicely.`;
+  return `Hello ${name}. Here's your week. You closed ${closed.length} things. ${peakLine} ${streakLine}`;
 }
 
 function isQuiet(now: Date): boolean {

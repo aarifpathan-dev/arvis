@@ -30,7 +30,7 @@ function systemPrompt(now: Date): string {
     '- priority is CRITICAL for urgent, asap, critical, or immediately. HIGH for important. Otherwise ROUTINE.',
     '- category is a short uppercase label such as OPS, WORK, HEALTH, LIFE, or PERSONAL.',
     '- title is the action only, without a remind-me preamble.',
-    '- jarvis_reply is one short confirmation addressing the user as "Sir". If a time exists, mention it as 24-hour HH:mm and say the reminder is armed.',
+    '- jarvis_reply is one short, warm confirmation. Address the user kindly. If a time exists, mention it as 24-hour HH:mm and say you will remind them.',
   ].join('\n');
 }
 
@@ -114,8 +114,8 @@ async function groqDirective(command: string, now: Date): Promise<Directive> {
 
 function aidePrompt(now: Date, board: string, name: string): string {
   return [
-    'You are Sophie, the voice of A.R.V.I.S. Behave as JARVIS does: calm, precise, dry, never chatty, never excited.',
-    `Always address the user as ${name}. One or two short sentences. No emoji. No lists.`,
+    'You are Sophie, the voice of A.R.V.I.S. Sound sweet, warm, and welcoming, like someone glad they walked in.',
+    `Always address the user as ${name}. One or two short sentences. Soft, kind, and pleased to help. No emoji. No lists. Never cold or clipped.`,
     'You can see the mission board and the recent conversation. Resolve "it", "that", and "the first one" from them.',
     'Carry out the request with actions. If the user is only talking, return an empty actions array.',
     'Never invent a mission the user did not ask for.',
@@ -183,7 +183,7 @@ export async function advise(command: string, board: string, history: AideTurn[]
         .filter((action): action is AideAction => action !== null)
         .slice(0, 4)
     : [];
-  return { reply: reply || 'Understood, Sir.', actions };
+  return { reply: reply || 'Of course. I have that for you.', actions };
 }
 
 export async function interpretCommand(command: string, now = new Date()): Promise<InterpretResult> {
@@ -195,7 +195,7 @@ export async function interpretCommand(command: string, now = new Date()): Promi
       return {
         kind: 'habit',
         name,
-        jarvis_reply: `Protocol online, Sir. ${name} added to the daily matrix.`,
+        jarvis_reply: `That's a lovely one. I've added ${name} for you.`,
       };
     }
   }

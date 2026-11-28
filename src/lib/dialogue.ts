@@ -1,4 +1,5 @@
 import type { Habit, Priority, Task } from '../types.ts';
+import { callsign } from './callsign.ts';
 import { activeMissions } from './tasks.ts';
 import { isOverdue } from './daycycle.ts';
 import { streakCount } from './time.ts';
@@ -28,16 +29,17 @@ export function localAside(text: string, tasks: Task[], now: Date): string | nul
   const line = text.trim();
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const name = callsign();
   if (/how are you|you there|are you (?:online|with me)|status of yourself/i.test(line)) {
-    return 'All systems nominal, Sir. I am with you.';
+    return `I'm right here, ${name}. It's lovely to hear you.`;
   }
-  if (/who are you|what(?:'s| is) your name/i.test(line)) return 'Sophie, Sir. I have the board.';
-  if (/what can you do|^help\b/i.test(line)) return 'Give me the order, Sir. I will log it, move it, close it, or read the day.';
-  if (/^thank(?:s| you)\b/i.test(line)) return 'Of course, Sir. Will that be all?';
+  if (/who are you|what(?:'s| is) your name/i.test(line)) return `I'm Sophie, ${name}. I'll look after the day with you.`;
+  if (/what can you do|^help\b/i.test(line)) return `Anything you need, ${name}. I can remember something, move it, close it, or tell you how the day looks.`;
+  if (/^thank(?:s| you)\b/i.test(line)) return `You're very welcome, ${name}. I'm here if you need me.`;
   if (/good (?:morning|evening|afternoon|night)/i.test(line)) {
     const open = tasks.filter((task) => !task.completed).length;
     const late = tasks.filter((task) => isOverdue(task, now)).length;
-    return `${greeting}, Sir. ${open} missions are live${late > 0 ? `, ${late} of them overdue` : ''}.`;
+    return `${greeting}, ${name}. Welcome back. ${open} things are waiting${late > 0 ? `, and ${late} could use a little attention` : ''}.`;
   }
   return null;
 }

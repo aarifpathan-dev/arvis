@@ -1,3 +1,5 @@
+import { callsign } from './callsign.ts';
+
 const SWEET = /samantha|victoria|moira|fiona|karen|serena|allison|hazel|libby|susan|veena|heera|neerja|swara|aria|jenny|natural|neural/i;
 const HARSH = /zira|david|mark|ravi|george|daniel|fred/i;
 const FEMALE = /female|woman/i;
@@ -15,7 +17,8 @@ function rankedVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | nul
         const lang = voice.lang.toLowerCase();
         let score = 0;
         if (lang.startsWith('en')) score += 2;
-        if (lang.includes('-gb') || lang.includes('-uk')) score += 6;
+        if (lang.includes('-us') || lang.includes('-in') || lang.includes('-au')) score += 4;
+        if (lang.includes('-gb') || lang.includes('-uk')) score += 3;
         if (SWEET.test(name)) score += 8;
         if (FEMALE.test(name)) score += 4;
         if (HARSH.test(name)) score -= 8;
@@ -50,10 +53,10 @@ export function speakLine(phrase: string): void {
   if (typeof speechSynthesis === 'undefined' || phrase.trim().length === 0) return;
   const speak = () => {
     const utterance = new SpeechSynthesisUtterance(phrase);
-    utterance.lang = 'en-GB';
-    utterance.rate = 0.92;
-    utterance.pitch = 1.08;
-    utterance.volume = 0.86;
+    utterance.lang = 'en-US';
+    utterance.rate = 0.86;
+    utterance.pitch = 1.26;
+    utterance.volume = 0.8;
     const voice = rankedVoice(speechSynthesis.getVoices());
     if (voice) {
       utterance.voice = voice;
@@ -74,5 +77,5 @@ export function speakLine(phrase: string): void {
 }
 
 export function speakReminder(title: string): void {
-  speakLine(`Just a gentle reminder, Sir. ${title}.`);
+  speakLine(`Hello ${callsign()}. Just a gentle reminder for you. ${title}.`);
 }

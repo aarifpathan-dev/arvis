@@ -64,12 +64,12 @@ export function morningBrief(tasks: Task[], habits: Habit[], now: Date): string 
     .map((habit) => ({ habit, streak: streakCount(habit.completions, now) }))
     .filter((item) => item.streak > 0 && !item.habit.completions.includes(today))
     .sort((a, b) => b.streak - a.streak)[0];
-  const lines = [`Good morning, ${callsign()}. ${open.length} mission${open.length === 1 ? ' is' : 's are'} live.`];
-  if (critical) lines.push(`Critical contact: ${critical.title}.`);
-  else if (overdue[0]) lines.push(`${overdue.length} overdue. First is ${overdue[0].title}.`);
-  else lines.push('No critical contacts.');
-  if (atRisk) lines.push(`${atRisk.habit.name} streak is ${atRisk.streak}, and today is still open.`);
-  else lines.push('The habit matrix is holding.');
+  const lines = [`Good morning, ${callsign()}. Welcome back. ${open.length} thing${open.length === 1 ? ' is' : 's are'} waiting for you.`];
+  if (critical) lines.push(`The one I'd start with is ${critical.title}.`);
+  else if (overdue[0]) lines.push(`${overdue.length} could use a little care. ${overdue[0].title} is first.`);
+  else lines.push('Nothing is pressing. You have a clear start.');
+  if (atRisk) lines.push(`${atRisk.habit.name} is on a ${atRisk.streak} day streak, and today is still open for it.`);
+  else lines.push('Your habits are in a good place.');
   return lines.join(' ');
 }
 
@@ -79,8 +79,8 @@ export function debriefCopy(tasks: Task[], habits: Habit[], now: Date): string {
   const longest = habits
     .map((habit) => ({ name: habit.name, streak: streakCount(habit.completions, now) }))
     .sort((a, b) => b.streak - a.streak)[0];
-  const streakLine = longest && longest.streak > 0 ? `Longest streak is ${longest.streak} on ${longest.name}.` : 'No active streak.';
-  return `Debrief, ${callsign()}. ${done} completed today. ${slipped.length} still open. ${streakLine}`;
+  const streakLine = longest && longest.streak > 0 ? `Your longest streak is ${longest.streak} days of ${longest.name}. I'm proud of that.` : 'A quiet day for streaks, and that is all right.';
+  return `That's a wrap, ${callsign()}. You finished ${done} today, and ${slipped.length} can wait until tomorrow. ${streakLine}`;
 }
 
 export function claimMorning(now: Date): boolean {
