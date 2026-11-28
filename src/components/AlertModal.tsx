@@ -1,24 +1,40 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNow } from '../hooks/useNow.ts';
+import { speakReminder } from '../lib/speech.ts';
 import { formatCountdown, stamp } from '../lib/time.ts';
 import { useCommandCenter } from '../state/useCommandCenter.ts';
 
 export function AlertModal() {
-  const { alerts, completeTask, snoozeTask } = useCommandCenter();
+  const { alerts, completeTask, snoozeTask, muted } = useCommandCenter();
   const now = useNow();
   const current = alerts[0];
   const actionRef = useRef<HTMLButtonElement>(null);
+  const spokenRef = useRef<string | null>(null);
 
   useEffect(() => {
     actionRef.current?.focus();
   }, [current?.id, current?.reminder_at]);
 
+  useEffect(() => {
+    if (!current || muted) return;
+    const key = `${current.id}@${current.reminder_at}`;
+    const speak = () => {
+      if (document.visibilityState !== 'visible' || spokenRef.current === key) return;
+      spokenRef.current = key;
+      speakReminder(current.title);
+    };
+    speak();
+    document.addEventListener('visibilitychange', speak);
+    return () => document.removeEventListener('visibilitychange', speak);
+  }, [current, muted]);
+
   if (!current) return null;
   const countdown = formatCountdown(current.due_at, now);
   const when = current.reminder_at ? stamp(new Date(current.reminder_at), 'HH:mm') : countdown.label;
 
-  return (
-    <div className="fixed inset-0 z-50 flex min-h-dvh flex-col justify-center bg-obsidian px-5 py-8 sm:bg-obsidian/80 sm:px-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[80] flex min-h-dvh flex-col justify-center bg-obsidian px-5 py-8 sm:bg-obsidian/80 sm:px-4">
       <div
         role="dialog"
         aria-modal="true"
@@ -53,6 +69,7 @@ export function AlertModal() {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

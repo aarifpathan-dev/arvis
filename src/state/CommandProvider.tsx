@@ -3,6 +3,7 @@ import { AuthGate } from '../components/AuthGate.tsx';
 import { BootScreen } from '../components/BootScreen.tsx';
 import { useReminders } from '../hooks/useReminders.ts';
 import { unlockAudio } from '../lib/audio.ts';
+import { unlockSpeech } from '../lib/speech.ts';
 import { createHabit, createTask } from '../lib/factory.ts';
 import { interpretCommand } from '../lib/groq.ts';
 import { requestNotificationPermission } from '../lib/notifications.ts';
@@ -81,7 +82,10 @@ export function CommandProvider({ children }: ProviderProps) {
   }, []);
 
   useEffect(() => {
-    const unlock = () => unlockAudio();
+    const unlock = () => {
+      unlockAudio();
+      unlockSpeech();
+    };
     window.addEventListener('pointerdown', unlock);
     return () => window.removeEventListener('pointerdown', unlock);
   }, []);

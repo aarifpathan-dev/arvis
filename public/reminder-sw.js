@@ -25,6 +25,9 @@ self.addEventListener('message', (event) => {
         silent: false,
         vibrate: [220, 80, 220, 80, 480],
       });
+      void self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        for (const client of clients) client.postMessage({ type: 'arvis-open', id: item.id });
+      });
     }, delay);
     timers.set(item.id, handle);
   }
