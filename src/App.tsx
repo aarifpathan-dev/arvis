@@ -1,5 +1,8 @@
 import { AlertModal } from './components/AlertModal.tsx';
 import { CommandDeck } from './components/CommandDeck.tsx';
+import { DayCycleBar } from './components/DayCycleBar.tsx';
+import { DebriefCard } from './components/DebriefCard.tsx';
+import { FocusProtocol } from './components/FocusProtocol.tsx';
 import { HabitMatrix } from './components/HabitMatrix.tsx';
 import { HudBanner } from './components/HudBanner.tsx';
 import { MissionPanel } from './components/MissionPanel.tsx';
@@ -20,6 +23,7 @@ function CommandCenterView() {
       </div>
       <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-col gap-4 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <TelemetryBar />
+        <DayCycleBar />
         <HudBanner />
         <CommandDeck />
         <MissionPanel />
@@ -32,6 +36,8 @@ function CommandCenterView() {
         </footer>
       </main>
       <AlertModal />
+      <FocusProtocol />
+      <DebriefCard />
     </div>
   );
 }

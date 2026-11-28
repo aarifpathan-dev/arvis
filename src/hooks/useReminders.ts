@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { alarmsHeld, isQuiet } from '../lib/daycycle.ts';
 import { stamp } from '../lib/time.ts';
 import { playChime } from '../lib/audio.ts';
 import { armBackgroundReminders, pushBrowserNotification, settleReminderNotifications, syncAppBadge } from '../lib/notifications.ts';
@@ -53,16 +54,19 @@ export function useReminders(
     for (const task of tasks) {
       if (task.completed || !task.reminder_at) continue;
       const when = new Date(task.reminder_at).getTime();
-      if (Number.isNaN(when) || when > now) continue;
+      if (Number.isNaN(when) || when > now || isQuiet(new Date())) continue;
       const key = `${task.id}@${task.reminder_at}`;
       const already = fired.has(key);
+      const held = alarmsHeld();
       if (!already) {
         fired.add(key);
         changed = true;
-        if (!mutedRef.current) playChime();
-        void pushBrowserNotification('A.R.V.I.S. // DIRECTIVE', task.title, key);
-        const label = stamp(new Date(task.reminder_at), 'HH:mm');
-        void pushTelegram(`A.R.V.I.S. // ${task.title} (${label})`, getTokenRef.current());
+        if (!held && !mutedRef.current) {
+          playChime();
+          void pushBrowserNotification('A.R.V.I.S. // DIRECTIVE', task.title, key);
+          const label = stamp(new Date(task.reminder_at), 'HH:mm');
+          void pushTelegram(`A.R.V.I.S. // ${task.title} (${label})`, getTokenRef.current());
+        }
       }
       onFireRef.current(task);
     }

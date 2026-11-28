@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useNow } from '../hooks/useNow.ts';
+import { isQuiet } from '../lib/daycycle.ts';
 import { speakReminder } from '../lib/speech.ts';
 import { formatCountdown, stamp } from '../lib/time.ts';
 import { useCommandCenter } from '../state/useCommandCenter.ts';
@@ -17,7 +18,7 @@ export function AlertModal() {
   }, [current?.id, current?.reminder_at]);
 
   useEffect(() => {
-    if (!current || muted) return;
+    if (!current || muted || isQuiet(new Date())) return;
     const key = `${current.id}@${current.reminder_at}`;
     const speak = () => {
       if (document.visibilityState !== 'visible' || spokenRef.current === key) return;

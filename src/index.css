@@ -9,6 +9,8 @@
   --color-ink: #d7f7ff;
   --color-dim: #8aa0b5;
   --animate-spin-slow: spin-slow 22s linear infinite;
+  --animate-spin-fast: spin-slow 6s linear infinite;
+  --animate-spin-calm: spin-slow 40s linear infinite;
   --animate-spin-rev: spin-rev 14s linear infinite;
 }
 

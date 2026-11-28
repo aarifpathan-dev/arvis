@@ -2,8 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AuthGate } from '../components/AuthGate.tsx';
 import { BootScreen } from '../components/BootScreen.tsx';
 import { useReminders } from '../hooks/useReminders.ts';
-import { unlockAudio } from '../lib/audio.ts';
-import { unlockSpeech } from '../lib/speech.ts';
+import { playChime, unlockAudio } from '../lib/audio.ts';
+import { boardPressure, claimMorning, debriefClock, debriefCopy, debriefDue, isOverdue, isQuiet, markDebriefed, morningBrief, saveDebriefClock } from '../lib/daycycle.ts';
+import { matchHabit, matchTask, parseOrder } from '../lib/orders.ts';
+import { speakLine, unlockSpeech } from '../lib/speech.ts';
+import { dayKey, streakCount } from '../lib/time.ts';
 import { createHabit, createTask } from '../lib/factory.ts';
 import { interpretCommand } from '../lib/groq.ts';
 import { requestNotificationPermission } from '../lib/notifications.ts';
@@ -12,7 +15,7 @@ import { cloudEnabled, supabase } from '../lib/supabase.ts';
 import { snoozeTarget } from '../lib/time.ts';
 import type { Habit, SnoozePreset, Task } from '../types.ts';
 import { CommandContext } from './context.ts';
-import type { CommandCenter, ProviderProps } from './types.ts';
+import type { CommandCenter, FocusSession, ProviderProps } from './types.ts';
 
 function authMessage(message: string): string {
   if (/failed to fetch|networkerror|load failed|network request failed|unexpected end of json input/i.test(message)) {
@@ -46,6 +49,10 @@ export function CommandProvider({ children }: ProviderProps) {
   const [degraded, setDegraded] = useState(false);
   const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
   const [submitting, setSubmitting] = useState(false);
+  const [focus, setFocus] = useState<FocusSession | null>(null);
+  const [debrief, setDebrief] = useState<string | null>(null);
+  const [debriefAt, setDebriefAt] = useState(debriefClock);
+  const overdueRef = useRef<number | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
@@ -155,6 +162,29 @@ export function CommandProvider({ children }: ProviderProps) {
     });
   }, []);
 
+  useEffect(() => {
+    if (!ready) return;
+    const now = new Date();
+    if (claimMorning(now)) {
+      const text = morningBrief(tasks, habits, now);
+      announce(text);
+      if (!muted) speakLine(text);
+    }
+    if (debriefDue(now)) setDebrief((current) => current ?? debriefCopy(tasks, habits, now));
+  }, [ready, tasks, habits, muted, announce]);
+
+  useEffect(() => {
+    const count = tasks.filter((task) => isOverdue(task, new Date())).length;
+    if (overdueRef.current !== null && overdueRef.current > 0 && count === 0) {
+      announce('Board is clean, Sir.');
+      if (!muted && !isQuiet(new Date())) {
+        playChime();
+        speakLine('Board is clean, Sir.');
+      }
+    }
+    overdueRef.current = count;
+  }, [tasks, muted, announce]);
+
   useReminders(tasks, muted, () => tokenRef.current, enqueueAlert);
 
   const updateTask = useCallback(
@@ -218,24 +248,69 @@ export function CommandProvider({ children }: ProviderProps) {
       unlockAudio();
       void requestNotificationPermission();
       try {
-        const result = await interpretCommand(command, new Date());
         const owner = userIdRef.current;
         if (!owner) {
           announce('Uplink is still linking. Repeat the directive in a moment.');
           return;
         }
-        if (result.kind === 'habit') {
-          const habit = createHabit(owner, result.name);
-          await getRepository().saveHabit(habit);
-          setHabits((prev) => [habit, ...prev]);
-          announce(result.jarvis_reply);
+        const say = (text: string) => {
+          announce(text);
+          if (!muted && !isQuiet(new Date())) speakLine(text);
+        };
+        const order = parseOrder(command);
+        if (order.kind === 'status') {
+          say(morningBrief(tasksRef.current, habitsRef.current, new Date()).replace('Good morning, Sir.', 'Status, Sir.'));
           return;
         }
-        const task = createTask(owner, result.directive);
-        await getRepository().saveTask(task);
-        setTasks((prev) => [task, ...prev]);
-        const suffix = result.degraded ? ' Groq uplink failed. Parsed on-device.' : '';
-        announce(`${result.directive.jarvis_reply}${suffix}`);
+        if (order.kind === 'streak') {
+          const habit = matchHabit(habitsRef.current, order.query);
+          say(habit ? `${habit.name} streak is ${streakCount(habit.completions, new Date())}, Sir.` : `No protocol matches ${order.query}.`);
+          return;
+        }
+        if (order.kind === 'finish') {
+          const habit = matchHabit(habitsRef.current, order.query);
+          if (habit) {
+            const today = dayKey(new Date());
+            if (!habit.completions.includes(today)) toggleHabit(habit.id, today);
+            say(`${habit.name} marked for today, Sir.`);
+            return;
+          }
+          const found = matchTask(tasksRef.current, order.query);
+          if (!found) {
+            say(`No open mission matches ${order.query}.`);
+            return;
+          }
+          completeTask(found.id);
+          say(`${found.title} complete, Sir.`);
+          return;
+        }
+        if (order.kind === 'move') {
+          const found = matchTask(tasksRef.current, order.query);
+          if (!found) {
+            say(`No open mission matches ${order.query}.`);
+            return;
+          }
+          snoozeTask(found.id, 'tomorrow');
+          say(`${found.title} moved to tomorrow, Sir.`);
+          return;
+        }
+        const clauses = order.kind === 'chain' ? order.clauses : [command];
+        const replies: string[] = [];
+        for (const clause of clauses) {
+          const result = await interpretCommand(clause, new Date());
+          if (result.kind === 'habit') {
+            const habit = createHabit(owner, result.name);
+            await getRepository().saveHabit(habit);
+            setHabits((prev) => [habit, ...prev]);
+            replies.push(result.jarvis_reply);
+            continue;
+          }
+          const task = createTask(owner, result.directive);
+          await getRepository().saveTask(task);
+          setTasks((prev) => [task, ...prev]);
+          replies.push(result.directive.jarvis_reply);
+        }
+        say(replies.join(' '));
       } catch (error) {
         const detail = error instanceof Error ? error.message.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
         announce(detail ? `Directive rejected. ${detail}` : 'Directive rejected. The core could not store that command.');
@@ -244,7 +319,7 @@ export function CommandProvider({ children }: ProviderProps) {
         setSubmitting(false);
       }
     },
-    [announce],
+    [announce, completeTask, muted, snoozeTask],
   );
 
   const addHabit = useCallback(
@@ -292,6 +367,48 @@ export function CommandProvider({ children }: ProviderProps) {
     },
     [announce, refresh],
   );
+
+  const startFocus = useCallback((kind: 'task' | 'habit', id: string, minutes: number) => {
+    const title = kind === 'task' ? tasksRef.current.find((task) => task.id === id)?.title : habitsRef.current.find((habit) => habit.id === id)?.name;
+    if (!title) return;
+    setFocus({ kind, id, title, endsAt: Date.now() + minutes * 60_000 });
+    const text = `Focus protocol engaged, Sir. ${minutes} minutes on ${title}.`;
+    announce(text);
+    if (!muted && !isQuiet(new Date())) speakLine(text);
+  }, [announce, muted]);
+
+  const cancelFocus = useCallback(() => {
+    setFocus(null);
+    announce('Focus protocol aborted, Sir.');
+  }, [announce]);
+
+  useEffect(() => {
+    if (!focus) return;
+    const delay = Math.max(0, focus.endsAt - Date.now());
+    const timer = window.setTimeout(() => {
+      if (focus.kind === 'task') completeTask(focus.id);
+      else {
+        const habit = habitsRef.current.find((item) => item.id === focus.id);
+        const today = dayKey(new Date());
+        if (habit && !habit.completions.includes(today)) toggleHabit(habit.id, today);
+      }
+      const text = 'Protocol complete, Sir.';
+      announce(text);
+      if (!muted && !isQuiet(new Date())) speakLine(text);
+      setFocus(null);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [focus, completeTask, toggleHabit, muted, announce]);
+
+  const dismissDebrief = useCallback(() => {
+    markDebriefed(new Date());
+    setDebrief(null);
+  }, []);
+
+  const setDebriefClock = useCallback((value: string) => {
+    saveDebriefClock(value);
+    setDebriefAt(value);
+  }, []);
 
   const toggleMute = useCallback(() => {
     setMuted((current) => {
@@ -375,7 +492,15 @@ export function CommandProvider({ children }: ProviderProps) {
     banner,
     alerts,
     submitting,
+    pressure: boardPressure(tasks, new Date()),
+    focus,
+    debrief,
+    debriefAt,
     toggleMute,
+    startFocus,
+    cancelFocus,
+    dismissDebrief,
+    setDebriefClock,
     announce,
     submitCommand,
     completeTask,

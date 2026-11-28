@@ -31,9 +31,8 @@ export function unlockSpeech(): void {
   }
 }
 
-export function speakReminder(title: string): void {
-  if (typeof speechSynthesis === 'undefined') return;
-  const phrase = `Reminder. ${title}`;
+export function speakLine(phrase: string): void {
+  if (typeof speechSynthesis === 'undefined' || phrase.trim().length === 0) return;
   const speak = () => {
     const utterance = new SpeechSynthesisUtterance(phrase);
     utterance.lang = 'en-IN';
@@ -53,4 +52,8 @@ export function speakReminder(title: string): void {
     return;
   }
   speak();
+}
+
+export function speakReminder(title: string): void {
+  speakLine(`Reminder. ${title}`);
 }

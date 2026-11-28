@@ -8,7 +8,7 @@ import { Panel } from './HudFrame.tsx';
 
 export function HabitMatrix() {
   const now = useNow(30000);
-  const { habits, addHabit, toggleHabit, deleteHabit } = useCommandCenter();
+  const { habits, addHabit, toggleHabit, deleteHabit, startFocus } = useCommandCenter();
   const [name, setName] = useState('');
   const days = lastSevenDays(now);
 
@@ -38,8 +38,17 @@ export function HabitMatrix() {
               <div className="flex min-w-0 items-center gap-1 pr-1">
                 <div className="min-w-0">
                   <p className="truncate text-xs text-ink">{habit.name}</p>
-                  <p className="text-[9px] tracking-[0.14em] text-amber-glow">STREAK {String(streak).padStart(2, '0')}</p>
+                  <p className={cn('text-[9px] tracking-[0.14em]', streak >= 7 ? 'text-cyan-glow' : 'text-amber-glow')}>
+                    {streak >= 7 ? `LOCKED ${String(streak).padStart(2, '0')}` : `STREAK ${String(streak).padStart(2, '0')}`}
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => startFocus('habit', habit.id, 25)}
+                  className="shrink-0 text-[9px] tracking-[0.12em] text-cyan-glow"
+                >
+                  FOCUS
+                </button>
                 <button
                   type="button"
                   aria-label={`Delete ${habit.name}`}
@@ -62,8 +71,10 @@ export function HabitMatrix() {
                     onClick={() => toggleHabit(habit.id, key)}
                     className={cn(
                       'size-5 justify-self-center border',
-                      done ? 'border-cyan-glow bg-cyan-glow shadow-[0_0_10px_#00f0ff]' : 'border-cyan-glow/30',
-                      today && !done && 'border-amber-glow',
+                      done && streak >= 7 && 'border-cyan-glow bg-cyan-glow shadow-[0_0_14px_#00f0ff]',
+                      done && streak < 7 && 'border-cyan-glow bg-cyan-glow shadow-[0_0_10px_#00f0ff]',
+                      !done && !today && 'border-amber-glow/70 bg-[linear-gradient(135deg,transparent_46%,#ffaa00_47%,#ffaa00_53%,transparent_54%)]',
+                      !done && today && 'border-amber-glow',
                     )}
                   />
                 );

@@ -8,7 +8,7 @@ import { PriorityTag } from './PriorityTag.tsx';
 
 export function MissionPanel() {
   const now = useNow();
-  const { tasks, completeTask } = useCommandCenter();
+  const { tasks, completeTask, startFocus } = useCommandCenter();
   const missions = activeMissions(tasks);
 
   return (
@@ -24,7 +24,10 @@ export function MissionPanel() {
                 key={task.id}
                 className={cn(
                   'flex flex-col border bg-black/30 p-4',
-                  task.priority === 'CRITICAL' ? 'border-amber-glow/60' : 'border-cyan-glow/30',
+                  countdown.overdue && task.priority === 'CRITICAL' && 'animate-pulse border-red-500',
+                  countdown.overdue && task.priority !== 'CRITICAL' && 'border-amber-glow',
+                  !countdown.overdue && task.priority === 'CRITICAL' && 'border-amber-glow/60',
+                  !countdown.overdue && task.priority !== 'CRITICAL' && 'border-cyan-glow/30',
                 )}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -38,13 +41,22 @@ export function MissionPanel() {
                 <p className={cn('font-display text-3xl tabular-nums', countdown.overdue ? 'text-amber-glow' : 'text-cyan-glow')}>
                   {countdown.label}
                 </p>
-                <button
-                  type="button"
-                  onClick={() => completeTask(task.id)}
-                  className="mt-4 min-h-11 border border-cyan-glow/50 font-display text-[10px] tracking-[0.2em] text-cyan-glow"
-                >
-                  COMPLETE
-                </button>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => startFocus('task', task.id, 25)}
+                    className="min-h-11 border border-amber-glow/70 font-display text-[10px] tracking-[0.16em] text-amber-glow"
+                  >
+                    ENGAGE
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => completeTask(task.id)}
+                    className="min-h-11 border border-cyan-glow/50 font-display text-[10px] tracking-[0.16em] text-cyan-glow"
+                  >
+                    COMPLETE
+                  </button>
+                </div>
               </article>
             );
           })}

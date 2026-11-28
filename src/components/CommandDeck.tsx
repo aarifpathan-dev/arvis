@@ -8,7 +8,7 @@ import { ArcReactor } from './ArcReactor.tsx';
 import { CornerMarks } from './HudFrame.tsx';
 
 export function CommandDeck() {
-  const { submitCommand, submitting, announce } = useCommandCenter();
+  const { submitCommand, submitting, announce, pressure } = useCommandCenter();
   const inputRef = useRef<HTMLInputElement>(null);
   const history = useRef<string[]>([]);
   const cursor = useRef(-1);
@@ -36,6 +36,7 @@ export function CommandDeck() {
         <div className="flex justify-center">
           <ArcReactor
             listening={voice.listening}
+            pressure={pressure}
             onClick={() => {
               unlockAudio();
               void requestNotificationPermission();

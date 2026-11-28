@@ -71,7 +71,10 @@ export function TaskQueue() {
                 transition={{ duration: reduce ? 0 : 0.18 }}
                 className={cn(
                   'border bg-white/[0.02] px-3 py-3',
-                  task.priority === 'CRITICAL' ? 'border-amber-glow/45' : 'border-cyan-glow/20',
+                  overdue && task.priority === 'CRITICAL' && 'animate-pulse border-red-500',
+                  overdue && task.priority !== 'CRITICAL' && 'border-amber-glow',
+                  !overdue && task.priority === 'CRITICAL' && 'border-amber-glow/45',
+                  !overdue && task.priority !== 'CRITICAL' && 'border-cyan-glow/20',
                   task.completed && 'opacity-70',
                 )}
               >
@@ -95,7 +98,7 @@ export function TaskQueue() {
                     </div>
                     <h3 className={cn('mt-1 text-sm break-words text-ink', task.completed && 'text-dim line-through')}>{task.title}</h3>
                     <p className={cn('mt-1 text-[11px] tracking-wide', overdue ? 'text-amber-glow' : 'text-dim')}>
-                      {overdue ? `OVERDUE · ${formatDue(task.due_at, now)}` : formatDue(task.due_at, now)}
+                      {overdue ? `INCOMING · ${formatDue(task.due_at, now)}` : formatDue(task.due_at, now)}
                     </p>
                     <div className="mt-2 flex flex-wrap gap-1">
                       {!task.completed &&

@@ -2,7 +2,15 @@ import { Mic } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '../lib/cn.ts';
 
-export function ArcReactor({ listening, onClick }: { listening: boolean; onClick: () => void }) {
+export function ArcReactor({
+  listening,
+  pressure = 'nominal',
+  onClick,
+}: {
+  listening: boolean;
+  pressure?: 'clear' | 'nominal' | 'threat';
+  onClick: () => void;
+}) {
   const reduce = useReducedMotion();
   return (
     <button
@@ -12,8 +20,19 @@ export function ArcReactor({ listening, onClick }: { listening: boolean; onClick
       aria-label={listening ? 'Stop voice capture' : 'Start voice capture'}
       className="relative grid size-44 place-items-center sm:size-52"
     >
-      <span className={cn('absolute inset-1 rounded-full border border-cyan-glow/40', !reduce && 'animate-spin-slow')} />
-      <span className={cn('absolute inset-5 rounded-full border border-dashed border-cyan-glow/50', !reduce && 'animate-spin-rev')} />
+      <span
+        className={cn(
+          'absolute inset-1 rounded-full border',
+          pressure === 'threat' ? 'border-amber-glow' : 'border-cyan-glow/40',
+          !reduce && (pressure === 'threat' ? 'animate-spin-fast' : pressure === 'clear' ? 'animate-spin-calm' : 'animate-spin-slow'),
+        )}
+      />
+      <span
+        className={cn(
+          'absolute inset-5 rounded-full border border-dashed border-cyan-glow/50',
+          !reduce && (pressure === 'clear' ? 'animate-spin-calm' : 'animate-spin-rev'),
+        )}
+      />
       <span className="absolute inset-9 rounded-full border border-amber-glow/80" />
       <span
         className={cn(
