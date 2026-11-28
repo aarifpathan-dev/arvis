@@ -143,15 +143,10 @@ export function writeProxyResult(
   res: { statusCode: number; setHeader: (name: string, value: string | number) => void; end: (body?: string) => void },
   result: ProxyResult,
 ): void {
-  const text = result.body.length > 0 ? result.body.toString('utf8') : JSON.stringify({ message: 'Empty uplink response.' });
-  const status = result.body.length > 0 ? result.status : result.status >= 200 && result.status < 300 ? 502 : result.status;
-  res.statusCode = status;
-  const headers = result.body.length > 0 ? result.headers : [['content-type', 'application/json; charset=utf-8'] as [string, string]];
-  for (const [key, value] of headers) {
+  const text = result.body.toString('utf8');
+  res.statusCode = result.status;
+  for (const [key, value] of result.headers) {
     if (key.toLowerCase() !== 'content-length') res.setHeader(key, value);
-  }
-  if (!headers.some(([key]) => key.toLowerCase() === 'content-type')) {
-    res.setHeader('content-type', 'application/json; charset=utf-8');
   }
   res.setHeader('content-length', Buffer.byteLength(text));
   res.end(text);

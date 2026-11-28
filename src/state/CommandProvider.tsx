@@ -215,7 +215,11 @@ export function CommandProvider({ children }: ProviderProps) {
       void requestNotificationPermission();
       try {
         const result = await interpretCommand(command, new Date());
-        const owner = userIdRef.current ?? 'local';
+        const owner = userIdRef.current;
+        if (!owner) {
+          announce('Uplink is still linking. Repeat the directive in a moment.');
+          return;
+        }
         if (result.kind === 'habit') {
           const habit = createHabit(owner, result.name);
           await getRepository().saveHabit(habit);
@@ -228,8 +232,9 @@ export function CommandProvider({ children }: ProviderProps) {
         setTasks((prev) => [task, ...prev]);
         const suffix = result.degraded ? ' Groq uplink failed. Parsed on-device.' : '';
         announce(`${result.directive.jarvis_reply}${suffix}`);
-      } catch {
-        announce('Directive rejected. The core could not store that command.');
+      } catch (error) {
+        const detail = error instanceof Error ? error.message.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
+        announce(detail ? `Directive rejected. ${detail}` : 'Directive rejected. The core could not store that command.');
       } finally {
         submittingRef.current = false;
         setSubmitting(false);

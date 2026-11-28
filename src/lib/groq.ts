@@ -23,7 +23,7 @@ function systemPrompt(now: Date): string {
     '{"title": string, "due_at": string | null, "reminder_at": string | null, "priority": "CRITICAL" | "HIGH" | "ROUTINE", "category": string, "jarvis_reply": string}',
     'Rules:',
     '- Resolve today, tomorrow, weekdays, and "in N minutes/hours" against the local datetime.',
-    '- When a clock time is present, set due_at and reminder_at to that same instant as ISO-8601.',
+    '- "in 5 minutes", "in 2 hours", and "at 6 PM" must set both due_at and reminder_at. Never leave them null when the command contains a delay or a clock time.',
     '- When only a day is present, use 09:00 local.',
     '- When no time is present, set both due_at and reminder_at to null.',
     '- priority is CRITICAL for urgent, asap, critical, or immediately. HIGH for important. Otherwise ROUTINE.',
@@ -131,6 +131,12 @@ export async function interpretCommand(command: string, now = new Date()): Promi
 
   try {
     const directive = await groqDirective(trimmed, now);
+    const timed = fallbackDirective(trimmed, now);
+    if (timed.due_at && !directive.due_at) {
+      directive.due_at = timed.due_at;
+      directive.reminder_at = timed.reminder_at;
+      directive.jarvis_reply = timed.jarvis_reply;
+    }
     return { kind: 'task', directive, source: 'groq', degraded: false };
   } catch {
     return { kind: 'task', directive: fallbackDirective(trimmed, now), source: 'fallback', degraded: true };

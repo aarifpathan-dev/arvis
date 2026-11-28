@@ -34,7 +34,7 @@ function tidyTitle(input: string): string {
       .replace(new RegExp(`[:\\s,-]*\\b${PRIORITY_EDGE.source}$`, 'i'), '')
       .trim();
   }
-  text = text.replace(/^[\s,.:;-]+/, '').replace(/[\s,.:;-]+$/, '').replace(/\s{2,}/g, ' ').trim();
+  text = text.replace(/^(?:to|that i)\s+/i, '').replace(/^[\s,.:;-]+/, '').replace(/[\s,.:;-]+$/, '').replace(/\s{2,}/g, ' ').trim();
   if (!text) return 'Untitled directive';
   return text.charAt(0).toUpperCase() + text.slice(1);
 }

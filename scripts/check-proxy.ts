@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { pathAndQuery, proxySupabase, targetFromPath } from '../server/supabaseProxy.ts';
+import { pathAndQuery, proxySupabase, targetFromPath, writeProxyResult } from '../server/supabaseProxy.ts';
 
 process.env.VITE_SUPABASE_URL = 'https://exampleproject.supabase.co';
 
@@ -31,5 +31,21 @@ assert.equal(blocked.status, 404);
 
 delete process.env.VITE_SUPABASE_URL;
 assert.equal(targetFromPath('/auth/v1/token'), null);
+
+const recorded: { statusCode: number; body: string } = { statusCode: 0, body: 'unset' };
+writeProxyResult(
+  {
+    set statusCode(value: number) {
+      recorded.statusCode = value;
+    },
+    setHeader() {},
+    end(body?: string) {
+      recorded.body = body ?? '';
+    },
+  },
+  { status: 201, headers: [], body: Buffer.alloc(0) },
+);
+assert.equal(recorded.statusCode, 201);
+assert.equal(recorded.body, '');
 
 console.log('proxy path checks passed');

@@ -21,8 +21,8 @@ export function playChime(): void {
 
   const master = audio.createGain();
   master.gain.setValueAtTime(0.0001, now);
-  master.gain.exponentialRampToValueAtTime(0.2, now + 0.02);
-  master.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+  master.gain.exponentialRampToValueAtTime(0.72, now + 0.02);
+  master.gain.exponentialRampToValueAtTime(0.0001, now + 1.7);
   master.connect(audio.destination);
 
   const filter = audio.createBiquadFilter();
@@ -48,8 +48,9 @@ export function playChime(): void {
     oscillator.stop(start + duration + 0.02);
   };
 
-  strike(523.25, 0, 0.42, 'sawtooth', 0.34);
-  strike(527.4, 0, 0.42, 'triangle', 0.18);
-  strike(1046.5, 0.16, 0.55, 'triangle', 0.28);
-  strike(1568, 0.28, 0.34, 'sine', 0.12);
+  strike(523.25, 0, 0.55, 'sawtooth', 0.55);
+  strike(659.25, 0.02, 0.5, 'square', 0.28);
+  strike(1046.5, 0.18, 0.7, 'triangle', 0.42);
+  strike(1568, 0.34, 0.55, 'square', 0.22);
+  strike(2093, 0.52, 0.4, 'sine', 0.16);
 }

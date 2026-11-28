@@ -18,22 +18,24 @@ export function AlertModal() {
   const when = current.reminder_at ? stamp(new Date(current.reminder_at), 'HH:mm') : countdown.label;
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-end bg-obsidian/75 px-4 py-6 backdrop-blur-sm sm:place-items-center">
+    <div className="fixed inset-0 z-50 flex min-h-dvh flex-col justify-center bg-obsidian px-5 py-8 sm:bg-obsidian/80 sm:px-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="alert-title"
-        className="w-full max-w-md border border-amber-glow/80 bg-obsidian/95 p-5 shadow-[0_0_42px_rgba(255,170,0,0.28)]"
+        className="mx-auto flex w-full max-w-md flex-col border border-amber-glow/80 bg-obsidian px-5 py-8 shadow-[0_0_42px_rgba(255,170,0,0.28)]"
       >
-        <p className="font-display text-[10px] tracking-[0.28em] text-amber-glow">REMINDER ARMED</p>
+        <p className="font-display text-[10px] tracking-[0.28em] text-amber-glow">REMINDER LIVE</p>
         {alerts.length > 1 && <p className="mt-1 text-[10px] tracking-[0.16em] text-dim">1 / {alerts.length}</p>}
-        <h2 id="alert-title" className="mt-3 text-lg text-ink">
+        <p className="mt-6 font-display text-[10px] tracking-[0.22em] text-dim">{countdown.caption}</p>
+        <p className="mt-1 font-display text-4xl tabular-nums tracking-[0.12em] text-amber-glow">{countdown.label}</p>
+        <h2 id="alert-title" className="mt-6 text-2xl text-ink">
           {current.title}
         </h2>
         <p className="mt-2 text-xs tracking-[0.16em] text-dim">
           {current.priority} · {current.category} · {when}
         </p>
-        <div className="mt-5 grid gap-2 sm:grid-cols-2">
+        <div className="mt-8 grid gap-2">
           <button
             ref={actionRef}
             type="button"

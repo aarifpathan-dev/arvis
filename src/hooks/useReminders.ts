@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { stamp } from '../lib/time.ts';
 import { playChime } from '../lib/audio.ts';
-import { pushBrowserNotification } from '../lib/notifications.ts';
+import { armBackgroundReminders, pushBrowserNotification, settleReminderNotifications, syncAppBadge } from '../lib/notifications.ts';
 import { pushTelegram } from '../lib/telegram.ts';
 import type { Task } from '../types.ts';
 
@@ -55,30 +55,57 @@ export function useReminders(
       const when = new Date(task.reminder_at).getTime();
       if (Number.isNaN(when) || when > now) continue;
       const key = `${task.id}@${task.reminder_at}`;
-      if (fired.has(key)) continue;
-      fired.add(key);
-      changed = true;
-      if (!mutedRef.current) playChime();
-      void pushBrowserNotification('A.R.V.I.S. // DIRECTIVE', task.title);
-      const label = stamp(new Date(task.reminder_at), 'HH:mm');
-      void pushTelegram(`A.R.V.I.S. // ${task.title} (${label})`, getTokenRef.current());
+      const already = fired.has(key);
+      if (!already) {
+        fired.add(key);
+        changed = true;
+        if (!mutedRef.current) playChime();
+        void pushBrowserNotification('A.R.V.I.S. // DIRECTIVE', task.title, key);
+        const label = stamp(new Date(task.reminder_at), 'HH:mm');
+        void pushTelegram(`A.R.V.I.S. // ${task.title} (${label})`, getTokenRef.current());
+      }
       onFireRef.current(task);
     }
     if (changed) writeFired(fired);
+    const dueTags = tasks
+      .filter((task) => !task.completed && task.reminder_at && new Date(task.reminder_at).getTime() <= Date.now())
+      .map((task) => `${task.id}@${task.reminder_at}`);
+    void syncAppBadge(dueTags.length);
+    void settleReminderNotifications(dueTags);
   }, [tasks]);
 
   useEffect(() => {
+    const reminders = tasks
+      .filter((task) => !task.completed && task.reminder_at)
+      .map((task) => ({
+        id: `${task.id}@${task.reminder_at}`,
+        title: task.title,
+        at: new Date(task.reminder_at ?? '').getTime(),
+      }))
+      .filter((item) => Number.isFinite(item.at) && item.at > Date.now())
+      .sort((left, right) => left.at - right.at);
+    armBackgroundReminders(reminders);
     scan();
+    const nextAt = reminders[0]?.at;
+    const delay = nextAt === undefined ? undefined : Math.max(0, nextAt - Date.now());
+    const exact = delay !== undefined && delay < 2_147_483_647 ? window.setTimeout(scan, delay) : undefined;
     const id = window.setInterval(scan, 15000);
     const onWake = () => {
       if (document.visibilityState === 'visible') scan();
     };
     window.addEventListener('focus', scan);
     document.addEventListener('visibilitychange', onWake);
+    const onOpen = (event: MessageEvent) => {
+      const data = event.data as { type?: string } | null;
+      if (data?.type === 'arvis-open') scan();
+    };
+    navigator.serviceWorker?.addEventListener('message', onOpen);
     return () => {
       window.clearInterval(id);
+      if (exact !== undefined) window.clearTimeout(exact);
       window.removeEventListener('focus', scan);
       document.removeEventListener('visibilitychange', onWake);
+      navigator.serviceWorker?.removeEventListener('message', onOpen);
     };
-  }, [scan]);
+  }, [scan, tasks]);
 }
