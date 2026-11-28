@@ -13,6 +13,13 @@ import type { Habit, SnoozePreset, Task } from '../types.ts';
 import { CommandContext } from './context.ts';
 import type { CommandCenter, ProviderProps } from './types.ts';
 
+function authMessage(message: string): string {
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+    return 'This device could not reach the uplink. Reload the page, then press ENGAGE again.';
+  }
+  return message;
+}
+
 function initialBoard(): { tasks: Task[]; habits: Habit[]; ready: boolean } {
   if (cloudEnabled) return { tasks: [], habits: [], ready: false };
   const board = loadLocalBoard();
@@ -298,9 +305,15 @@ export function CommandProvider({ children }: ProviderProps) {
     setAuthBusy(true);
     setAuthError(null);
     setAuthInfo(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: nextEmail.trim(), password });
-    setAuthBusy(false);
-    if (error) setAuthError(error.message);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: nextEmail.trim(), password });
+      if (error) setAuthError(authMessage(error.message));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Sign-in failed.';
+      setAuthError(authMessage(message));
+    } finally {
+      setAuthBusy(false);
+    }
   }, []);
 
   const signUp = useCallback(async (nextEmail: string, password: string) => {
@@ -312,13 +325,19 @@ export function CommandProvider({ children }: ProviderProps) {
     setAuthBusy(true);
     setAuthError(null);
     setAuthInfo(null);
-    const { data: created, error } = await supabase.auth.signUp({ email: nextEmail.trim(), password });
-    setAuthBusy(false);
-    if (error) {
-      setAuthError(error.message);
-      return;
+    try {
+      const { data: created, error } = await supabase.auth.signUp({ email: nextEmail.trim(), password });
+      if (error) {
+        setAuthError(authMessage(error.message));
+        return;
+      }
+      if (!created.session) setAuthInfo('Identity created. Confirm the uplink email, then engage.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Sign-up failed.';
+      setAuthError(authMessage(message));
+    } finally {
+      setAuthBusy(false);
     }
-    if (!created.session) setAuthInfo('Identity created. Confirm the uplink email, then engage.');
   }, []);
 
   const signOut = useCallback(async () => {

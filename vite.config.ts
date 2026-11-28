@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { pathAndQuery, PayloadTooLarge, pickRequestHeaders, proxySupabase, readIncomingBody } from './server/supabaseProxy.ts';
 import { callerAllowed, readText, sendTelegramMessage } from './server/telegram.ts';
 
 function telegramDevApi(): Plugin {
@@ -53,6 +54,35 @@ function telegramDevApi(): Plugin {
           })();
         });
       });
+      server.middlewares.use('/api/supabase', (req, res) => {
+        void (async () => {
+          const targetPath = pathAndQuery(req.url);
+          if (!targetPath) {
+            res.statusCode = 400;
+            res.setHeader('content-type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ message: 'Bad uplink path.' }));
+            return;
+          }
+          try {
+            const body = await readIncomingBody(req);
+            const result = await proxySupabase({
+              method: req.method ?? 'GET',
+              pathAndQuery: targetPath,
+              headers: pickRequestHeaders(req.headers),
+              body,
+            });
+            res.statusCode = result.status;
+            for (const [key, value] of result.headers) res.setHeader(key, value);
+            res.end(result.body);
+          } catch (error) {
+            const status = error instanceof PayloadTooLarge ? 413 : 500;
+            const message = error instanceof PayloadTooLarge ? 'Payload too large.' : 'Uplink fault.';
+            res.statusCode = status;
+            res.setHeader('content-type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ message }));
+          }
+        })();
+      });
     },
   };
 }
@@ -84,6 +114,7 @@ export default defineConfig({
       },
       workbox: {
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//],
         globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
         runtimeCaching: [
           {

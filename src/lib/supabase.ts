@@ -9,13 +9,21 @@ function configured(value: string | undefined): value is string {
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
+function uplinkUrl(): string {
+  return new URL('/api/supabase', window.location.origin).href;
+}
+
 export const supabase: SupabaseClient | null =
   configured(url) && configured(anonKey)
-    ? createClient(url, anonKey, {
+    ? createClient(uplinkUrl(), anonKey, {
         auth: {
           persistSession: true,
           autoRefreshToken: true,
           detectSessionInUrl: true,
+          storageKey: 'arvis.auth',
+        },
+        global: {
+          fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
         },
       })
     : null;
