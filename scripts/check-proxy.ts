@@ -12,6 +12,10 @@ assert.equal(targetFromPath(token ?? '')?.href, 'https://exampleproject.supabase
 const tasks = pathAndQuery('/auth/v1/../rest/v1/tasks');
 assert.equal(tasks, null);
 
+const queried = pathAndQuery('/api/supabase?path=%2Fauth%2Fv1%2Ftoken%3Fgrant_type%3Dpassword');
+assert.equal(queried, '/auth/v1/token?grant_type=password');
+assert.equal(targetFromPath(queried ?? '')?.href, 'https://exampleproject.supabase.co/auth/v1/token?grant_type=password');
+
 const joined = pathAndQuery('/?select=*', ['rest', 'v1', 'tasks']);
 assert.equal(joined, '/rest/v1/tasks?select=*');
 assert.equal(targetFromPath(joined ?? '')?.href, 'https://exampleproject.supabase.co/rest/v1/tasks?select=*');

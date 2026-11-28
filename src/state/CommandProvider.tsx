@@ -14,7 +14,7 @@ import { CommandContext } from './context.ts';
 import type { CommandCenter, ProviderProps } from './types.ts';
 
 function authMessage(message: string): string {
-  if (/failed to fetch|networkerror|load failed|network request failed/i.test(message)) {
+  if (/failed to fetch|networkerror|load failed|network request failed|unexpected end of json input/i.test(message)) {
     return 'This device could not reach the uplink. Reload the page, then press ENGAGE again.';
   }
   return message;

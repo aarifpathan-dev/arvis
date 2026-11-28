@@ -13,6 +13,22 @@ function uplinkUrl(): string {
   return new URL('/api/supabase', window.location.origin).href;
 }
 
+function uplinkFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const href = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  try {
+    const url = new URL(href, window.location.origin);
+    if (url.pathname.startsWith('/api/supabase/')) {
+      const path = `${url.pathname.slice('/api/supabase'.length)}${url.search}`;
+      const proxied = new URL('/api/supabase', url.origin);
+      proxied.searchParams.set('path', path);
+      return fetch(proxied, init);
+    }
+  } catch {
+    // Keep the original request when the address cannot be rewritten.
+  }
+  return fetch(input, init);
+}
+
 export const supabase: SupabaseClient | null =
   configured(url) && configured(anonKey)
     ? createClient(uplinkUrl(), anonKey, {
@@ -23,7 +39,7 @@ export const supabase: SupabaseClient | null =
           storageKey: 'arvis.auth',
         },
         global: {
-          fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }),
+          fetch: uplinkFetch,
         },
       })
     : null;

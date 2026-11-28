@@ -2,7 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
-import { pathAndQuery, PayloadTooLarge, pickRequestHeaders, proxySupabase, readIncomingBody } from './server/supabaseProxy.ts';
+import { pathAndQuery, PayloadTooLarge, pickRequestHeaders, proxySupabase, readIncomingBody, writeProxyResult } from './server/supabaseProxy.ts';
 import { callerAllowed, readText, sendTelegramMessage } from './server/telegram.ts';
 
 function telegramDevApi(): Plugin {
@@ -71,9 +71,7 @@ function telegramDevApi(): Plugin {
               headers: pickRequestHeaders(req.headers),
               body,
             });
-            res.statusCode = result.status;
-            for (const [key, value] of result.headers) res.setHeader(key, value);
-            res.end(result.body);
+            writeProxyResult(res, result);
           } catch (error) {
             const status = error instanceof PayloadTooLarge ? 413 : 500;
             const message = error instanceof PayloadTooLarge ? 'Payload too large.' : 'Uplink fault.';

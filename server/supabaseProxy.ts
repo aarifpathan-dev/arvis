@@ -56,6 +56,8 @@ export function supabaseBase(): URL | null {
 }
 
 export function pathAndQuery(rawUrl: string | undefined, routePath?: string | string[]): string | null {
+  const explicit = explicitPath(rawUrl);
+  if (explicit && allowedPath(explicit)) return explicit;
   const fromUrl = rawUrl ? extractPath(rawUrl) : null;
   if (fromUrl && allowedPath(fromUrl)) return fromUrl;
   if (!routePath) return fromUrl;
@@ -134,6 +136,35 @@ export async function proxySupabase(input: {
     return { status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) };
   } catch {
     return jsonResult(502, { message: 'The uplink could not reach Supabase.' });
+  }
+}
+
+export function writeProxyResult(
+  res: { statusCode: number; setHeader: (name: string, value: string | number) => void; end: (body?: string) => void },
+  result: ProxyResult,
+): void {
+  const text = result.body.length > 0 ? result.body.toString('utf8') : JSON.stringify({ message: 'Empty uplink response.' });
+  const status = result.body.length > 0 ? result.status : result.status >= 200 && result.status < 300 ? 502 : result.status;
+  res.statusCode = status;
+  const headers = result.body.length > 0 ? result.headers : [['content-type', 'application/json; charset=utf-8'] as [string, string]];
+  for (const [key, value] of headers) {
+    if (key.toLowerCase() !== 'content-length') res.setHeader(key, value);
+  }
+  if (!headers.some(([key]) => key.toLowerCase() === 'content-type')) {
+    res.setHeader('content-type', 'application/json; charset=utf-8');
+  }
+  res.setHeader('content-length', Buffer.byteLength(text));
+  res.end(text);
+}
+
+function explicitPath(rawUrl: string | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = rawUrl.startsWith('http://') || rawUrl.startsWith('https://') ? new URL(rawUrl) : new URL(rawUrl, 'http://localhost');
+    const value = parsed.searchParams.get('path');
+    return value?.startsWith('/') ? value : null;
+  } catch {
+    return null;
   }
 }
 
