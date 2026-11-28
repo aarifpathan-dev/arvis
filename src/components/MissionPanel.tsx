@@ -1,0 +1,55 @@
+import { useNow } from '../hooks/useNow.ts';
+import { cn } from '../lib/cn.ts';
+import { activeMissions } from '../lib/tasks.ts';
+import { formatCountdown } from '../lib/time.ts';
+import { useCommandCenter } from '../state/useCommandCenter.ts';
+import { Panel } from './HudFrame.tsx';
+import { PriorityTag } from './PriorityTag.tsx';
+
+export function MissionPanel() {
+  const now = useNow();
+  const { tasks, completeTask } = useCommandCenter();
+  const missions = activeMissions(tasks);
+
+  return (
+    <Panel title="ACTIVE MISSIONS" action={<span className="text-[10px] tracking-[0.16em] text-dim">TOP 3</span>}>
+      {missions.length === 0 ? (
+        <p className="text-sm text-dim">No active missions. The board is clear.</p>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-3">
+          {missions.map((task, index) => {
+            const countdown = formatCountdown(task.due_at, now);
+            return (
+              <article
+                key={task.id}
+                className={cn(
+                  'flex flex-col border bg-black/30 p-4',
+                  task.priority === 'CRITICAL' ? 'border-amber-glow/60' : 'border-cyan-glow/30',
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-display text-[10px] tracking-[0.22em] text-dim">MISSION 0{index + 1}</p>
+                  <PriorityTag priority={task.priority} />
+                </div>
+                <h3 className="mt-3 text-sm leading-5 text-ink">{task.title}</h3>
+                <p className={cn('mt-4 font-display text-[10px] tracking-[0.28em]', countdown.overdue ? 'text-amber-glow' : 'text-dim')}>
+                  {countdown.caption}
+                </p>
+                <p className={cn('font-display text-3xl tabular-nums', countdown.overdue ? 'text-amber-glow' : 'text-cyan-glow')}>
+                  {countdown.label}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => completeTask(task.id)}
+                  className="mt-4 min-h-11 border border-cyan-glow/50 font-display text-[10px] tracking-[0.2em] text-cyan-glow"
+                >
+                  COMPLETE
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
+  );
+}

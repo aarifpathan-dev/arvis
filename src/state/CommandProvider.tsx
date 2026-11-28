@@ -1,0 +1,368 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AuthGate } from '../components/AuthGate.tsx';
+import { BootScreen } from '../components/BootScreen.tsx';
+import { useReminders } from '../hooks/useReminders.ts';
+import { unlockAudio } from '../lib/audio.ts';
+import { createHabit, createTask } from '../lib/factory.ts';
+import { interpretCommand } from '../lib/groq.ts';
+import { requestNotificationPermission } from '../lib/notifications.ts';
+import { getRepository, loadLocalBoard, migrateLocalToCloud } from '../lib/repository.ts';
+import { cloudEnabled, supabase } from '../lib/supabase.ts';
+import { snoozeTarget } from '../lib/time.ts';
+import type { Habit, SnoozePreset, Task } from '../types.ts';
+import { CommandContext } from './context.ts';
+import type { CommandCenter, ProviderProps } from './types.ts';
+
+function initialBoard(): { tasks: Task[]; habits: Habit[]; ready: boolean } {
+  if (cloudEnabled) return { tasks: [], habits: [], ready: false };
+  const board = loadLocalBoard();
+  return { tasks: board.tasks, habits: board.habits, ready: true };
+}
+
+export function CommandProvider({ children }: ProviderProps) {
+  const [snapshot] = useState(initialBoard);
+  const [tasks, setTasks] = useState<Task[]>(snapshot.tasks);
+  const [habits, setHabits] = useState<Habit[]>(snapshot.habits);
+  const [ready, setReady] = useState(snapshot.ready);
+  const [userId, setUserId] = useState<string | null>(cloudEnabled ? null : 'local');
+  const [email, setEmail] = useState<string | null>(null);
+  const [muted, setMuted] = useState(() => {
+    try {
+      return localStorage.getItem('arvis.muted') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [banner, setBanner] = useState<string | null>(null);
+  const [alerts, setAlerts] = useState<Task[]>([]);
+  const [degraded, setDegraded] = useState(false);
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
+  const [submitting, setSubmitting] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authInfo, setAuthInfo] = useState<string | null>(null);
+
+  const tasksRef = useRef(tasks);
+  const habitsRef = useRef(habits);
+  const userIdRef = useRef(userId);
+  const tokenRef = useRef<string | null>(null);
+  const bannerTimer = useRef<number | null>(null);
+  const submittingRef = useRef(false);
+
+  useEffect(() => {
+    tasksRef.current = tasks;
+    habitsRef.current = habits;
+    userIdRef.current = userId;
+  }, [tasks, habits, userId]);
+
+  const announce = useCallback((message: string) => {
+    setBanner(message);
+    if (bannerTimer.current !== null) window.clearTimeout(bannerTimer.current);
+    bannerTimer.current = window.setTimeout(() => setBanner(null), 8000);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    try {
+      const repo = getRepository();
+      const [nextTasks, nextHabits] = await Promise.all([repo.listTasks(), repo.listHabits()]);
+      setTasks(nextTasks);
+      setHabits(nextHabits);
+      setDegraded(false);
+    } catch {
+      setDegraded(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unlock = () => unlockAudio();
+    window.addEventListener('pointerdown', unlock);
+    return () => window.removeEventListener('pointerdown', unlock);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    window.addEventListener('online', sync);
+    window.addEventListener('offline', sync);
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('offline', sync);
+    };
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (bannerTimer.current !== null) window.clearTimeout(bannerTimer.current);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!cloudEnabled || !supabase) return;
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => {
+        if (!active) return;
+        void (async () => {
+          const user = session?.user ?? null;
+          tokenRef.current = session?.access_token ?? null;
+          setUserId(user?.id ?? null);
+          setEmail(user?.email ?? null);
+          if (!user) {
+            setTasks([]);
+            setHabits([]);
+            setReady(true);
+            return;
+          }
+          try {
+            await migrateLocalToCloud(user.id);
+            const repo = getRepository();
+            const [nextTasks, nextHabits] = await Promise.all([repo.listTasks(), repo.listHabits()]);
+            if (!active) return;
+            setTasks(nextTasks);
+            setHabits(nextHabits);
+            setDegraded(false);
+          } catch {
+            if (active) setDegraded(true);
+          } finally {
+            if (active) setReady(true);
+          }
+        })();
+      }, 0);
+    });
+    const timer = window.setTimeout(() => setReady(true), 8000);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  const enqueueAlert = useCallback((task: Task) => {
+    setAlerts((queue) => {
+      const exists = queue.some((item) => item.id === task.id && item.reminder_at === task.reminder_at);
+      return exists ? queue : [...queue, task];
+    });
+  }, []);
+
+  useReminders(tasks, muted, () => tokenRef.current, enqueueAlert);
+
+  const updateTask = useCallback(
+    (id: string, patch: Partial<Task>) => {
+      const current = tasksRef.current.find((task) => task.id === id);
+      if (!current) return;
+      const next: Task = { ...current, ...patch, updated_at: new Date().toISOString() };
+      setTasks((prev) => prev.map((task) => (task.id === id ? next : task)));
+      void getRepository()
+        .saveTask(next)
+        .catch(() => {
+          setDegraded(true);
+          announce('Sync fault. The last change may not have reached the uplink.');
+          void refresh();
+        });
+    },
+    [announce, refresh],
+  );
+
+  const completeTask = useCallback(
+    (id: string) => {
+      const current = tasksRef.current.find((task) => task.id === id);
+      if (!current) return;
+      const completed = !current.completed;
+      updateTask(id, { completed, completed_at: completed ? new Date().toISOString() : null });
+      if (completed) setAlerts((queue) => queue.filter((task) => task.id !== id));
+    },
+    [updateTask],
+  );
+
+  const snoozeTask = useCallback(
+    (id: string, preset: SnoozePreset) => {
+      const when = snoozeTarget(preset).toISOString();
+      updateTask(id, { due_at: when, reminder_at: when });
+      setAlerts((queue) => queue.filter((task) => task.id !== id));
+    },
+    [updateTask],
+  );
+
+  const deleteTask = useCallback(
+    (id: string) => {
+      setTasks((prev) => prev.filter((task) => task.id !== id));
+      setAlerts((queue) => queue.filter((task) => task.id !== id));
+      void getRepository()
+        .removeTask(id)
+        .catch(() => {
+          setDegraded(true);
+          announce('Sync fault. Restoring the queue from the uplink.');
+          void refresh();
+        });
+    },
+    [announce, refresh],
+  );
+
+  const submitCommand = useCallback(
+    async (raw: string) => {
+      const command = raw.trim();
+      if (!command || submittingRef.current) return;
+      submittingRef.current = true;
+      setSubmitting(true);
+      unlockAudio();
+      void requestNotificationPermission();
+      try {
+        const result = await interpretCommand(command, new Date());
+        const owner = userIdRef.current ?? 'local';
+        if (result.kind === 'habit') {
+          const habit = createHabit(owner, result.name);
+          await getRepository().saveHabit(habit);
+          setHabits((prev) => [habit, ...prev]);
+          announce(result.jarvis_reply);
+          return;
+        }
+        const task = createTask(owner, result.directive);
+        await getRepository().saveTask(task);
+        setTasks((prev) => [task, ...prev]);
+        const suffix = result.degraded ? ' Groq uplink failed. Parsed on-device.' : '';
+        announce(`${result.directive.jarvis_reply}${suffix}`);
+      } catch {
+        announce('Directive rejected. The core could not store that command.');
+      } finally {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
+    },
+    [announce],
+  );
+
+  const addHabit = useCallback(
+    async (name: string) => {
+      const clean = name.trim().replace(/\s+/g, ' ').slice(0, 40);
+      if (!clean) return;
+      const habit = createHabit(userIdRef.current ?? 'local', clean);
+      await getRepository().saveHabit(habit);
+      setHabits((prev) => [habit, ...prev]);
+      announce(`Protocol online, Sir. ${clean} added to the daily matrix.`);
+    },
+    [announce],
+  );
+
+  const toggleHabit = useCallback(
+    (id: string, day: string) => {
+      const current = habitsRef.current.find((habit) => habit.id === id);
+      if (!current) return;
+      const completions = current.completions.includes(day)
+        ? current.completions.filter((entry) => entry !== day)
+        : [...current.completions, day].sort((a, b) => a.localeCompare(b));
+      const next = { ...current, completions };
+      setHabits((prev) => prev.map((habit) => (habit.id === id ? next : habit)));
+      void getRepository()
+        .saveHabit(next)
+        .catch(() => {
+          setDegraded(true);
+          announce('Sync fault. Protocol matrix was not saved.');
+          void refresh();
+        });
+    },
+    [announce, refresh],
+  );
+
+  const deleteHabit = useCallback(
+    (id: string) => {
+      setHabits((prev) => prev.filter((habit) => habit.id !== id));
+      void getRepository()
+        .removeHabit(id)
+        .catch(() => {
+          setDegraded(true);
+          announce('Sync fault. Restoring protocols from the uplink.');
+          void refresh();
+        });
+    },
+    [announce, refresh],
+  );
+
+  const toggleMute = useCallback(() => {
+    setMuted((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem('arvis.muted', next ? '1' : '0');
+      } catch {
+        // Private mode can reject storage. The session still honors the toggle.
+      }
+      return next;
+    });
+  }, []);
+
+  const signIn = useCallback(async (nextEmail: string, password: string) => {
+    if (!supabase) return;
+    if (password.length < 6) {
+      setAuthError('Passphrase must be at least 6 characters.');
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthInfo(null);
+    const { error } = await supabase.auth.signInWithPassword({ email: nextEmail.trim(), password });
+    setAuthBusy(false);
+    if (error) setAuthError(error.message);
+  }, []);
+
+  const signUp = useCallback(async (nextEmail: string, password: string) => {
+    if (!supabase) return;
+    if (password.length < 6) {
+      setAuthError('Passphrase must be at least 6 characters.');
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthInfo(null);
+    const { data: created, error } = await supabase.auth.signUp({ email: nextEmail.trim(), password });
+    setAuthBusy(false);
+    if (error) {
+      setAuthError(error.message);
+      return;
+    }
+    if (!created.session) setAuthInfo('Identity created. Confirm the uplink email, then engage.');
+  }, []);
+
+  const signOut = useCallback(async () => {
+    tokenRef.current = null;
+    setAlerts([]);
+    if (!supabase) return;
+    await supabase.auth.signOut();
+  }, []);
+
+  const status = !cloudEnabled
+    ? 'LOCAL // STANDALONE'
+    : !online
+      ? 'OFFLINE // CACHED'
+      : degraded
+        ? 'UPLINK // DEGRADED'
+        : 'ONLINE // SYNCED';
+
+  const value: CommandCenter = {
+    mode: cloudEnabled ? 'cloud' : 'local',
+    status,
+    nominal: status === 'LOCAL // STANDALONE' || status === 'ONLINE // SYNCED',
+    email,
+    tasks,
+    habits,
+    muted,
+    banner,
+    alerts,
+    submitting,
+    toggleMute,
+    announce,
+    submitCommand,
+    completeTask,
+    snoozeTask,
+    deleteTask,
+    addHabit,
+    toggleHabit,
+    deleteHabit,
+    signOut,
+  };
+
+  if (!ready) return <BootScreen />;
+  if (cloudEnabled && !userId) {
+    return <AuthGate busy={authBusy} error={authError} info={authInfo} onSignIn={signIn} onSignUp={signUp} />;
+  }
+
+  return <CommandContext.Provider value={value}>{children}</CommandContext.Provider>;
+}

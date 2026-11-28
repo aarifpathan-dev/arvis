@@ -1,0 +1,55 @@
+let context: AudioContext | null = null;
+
+function audioConstructor(): typeof AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  const webkit = (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  return window.AudioContext ?? webkit ?? null;
+}
+
+export function unlockAudio(): void {
+  const Ctor = audioConstructor();
+  if (!Ctor) return;
+  if (!context) context = new Ctor();
+  if (context.state === 'suspended') void context.resume();
+}
+
+export function playChime(): void {
+  unlockAudio();
+  if (!context) return;
+  const audio = context;
+  const now = audio.currentTime;
+
+  const master = audio.createGain();
+  master.gain.setValueAtTime(0.0001, now);
+  master.gain.exponentialRampToValueAtTime(0.2, now + 0.02);
+  master.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+  master.connect(audio.destination);
+
+  const filter = audio.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(420, now);
+  filter.frequency.exponentialRampToValueAtTime(3200, now + 0.12);
+  filter.frequency.exponentialRampToValueAtTime(880, now + 0.9);
+  filter.Q.setValueAtTime(0.7, now);
+  filter.connect(master);
+
+  const strike = (frequency: number, offset: number, duration: number, type: OscillatorType, level: number) => {
+    const start = now + offset;
+    const oscillator = audio.createOscillator();
+    const gain = audio.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(level, start + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    oscillator.connect(gain);
+    gain.connect(filter);
+    oscillator.start(start);
+    oscillator.stop(start + duration + 0.02);
+  };
+
+  strike(523.25, 0, 0.42, 'sawtooth', 0.34);
+  strike(527.4, 0, 0.42, 'triangle', 0.18);
+  strike(1046.5, 0.16, 0.55, 'triangle', 0.28);
+  strike(1568, 0.28, 0.34, 'sine', 0.12);
+}
