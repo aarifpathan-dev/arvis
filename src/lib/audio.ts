@@ -54,3 +54,4 @@ export function playChime(): void {
   strike(1568, 0.34, 0.55, 'square', 0.22);
   strike(2093, 0.52, 0.4, 'sine', 0.16);
 }
+

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { BoardPressure } from '../lib/daycycle.ts';
+import type { HoldView, Lens } from '../lib/presence.ts';
 import type { LinkMode, SnoozePreset, Task, Habit } from '../types.ts';
 
 export interface FocusSession {
@@ -24,13 +25,23 @@ export interface CommandCenter {
   focus: FocusSession | null;
   debrief: string | null;
   debriefAt: string;
+  spokenName: string;
+  lens: Lens;
+  hold: HoldView | null;
+  dossierId: string | null;
+  weekly: string | null;
   toggleMute: () => void;
+  setSpokenName: (name: string) => void;
+  setLens: (lens: Lens) => void;
+  openDossier: (id: string) => void;
+  closeDossier: () => void;
+  dismissWeekly: () => void;
   startFocus: (kind: 'task' | 'habit', id: string, minutes: number) => void;
   cancelFocus: () => void;
   dismissDebrief: () => void;
   setDebriefClock: (value: string) => void;
   announce: (message: string) => void;
-  submitCommand: (command: string) => Promise<void>;
+  submitCommand: (command: string) => Promise<'dismiss' | 'continue'>;
   completeTask: (id: string) => void;
   snoozeTask: (id: string, preset: SnoozePreset) => void;
   deleteTask: (id: string) => void;

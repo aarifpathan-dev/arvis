@@ -1,16 +1,17 @@
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Check, Trash2 } from 'lucide-react';
-import { useState } from 'react';
 import { useNow } from '../hooks/useNow.ts';
 import { cn } from '../lib/cn.ts';
+import { isOverdue } from '../lib/daycycle.ts';
+import type { Lens } from '../lib/presence.ts';
 import { compareTasks, matchesFilter } from '../lib/tasks.ts';
 import { formatDue } from '../lib/time.ts';
 import { useCommandCenter } from '../state/useCommandCenter.ts';
-import type { SnoozePreset, TaskFilter } from '../types.ts';
+import type { SnoozePreset } from '../types.ts';
 import { Panel } from './HudFrame.tsx';
 import { PriorityTag } from './PriorityTag.tsx';
 
-const FILTERS: TaskFilter[] = ['ALL', 'TODAY', 'UPCOMING', 'COMPLETED'];
+const FILTERS: Lens[] = ['ALL', 'TODAY', 'LATE', 'UPCOMING', 'COMPLETED'];
 const SNOOZES: Array<[SnoozePreset, string]> = [
   ['15m', '+15m'],
   ['1h', '+1h'],
@@ -20,12 +21,11 @@ const SNOOZES: Array<[SnoozePreset, string]> = [
 export function TaskQueue() {
   const now = useNow();
   const reduce = useReducedMotion();
-  const { tasks, completeTask, snoozeTask, deleteTask } = useCommandCenter();
-  const [filter, setFilter] = useState<TaskFilter>('TODAY');
+  const { tasks, completeTask, snoozeTask, deleteTask, lens, setLens } = useCommandCenter();
   const visible = tasks
-    .filter((task) => matchesFilter(task, filter, now))
+    .filter((task) => (lens === 'LATE' ? isOverdue(task, now) : matchesFilter(task, lens, now)))
     .sort((a, b) => {
-      if (filter === 'COMPLETED') {
+      if (lens === 'COMPLETED') {
         return new Date(b.completed_at ?? 0).getTime() - new Date(a.completed_at ?? 0).getTime();
       }
       return compareTasks(a, b);
@@ -33,18 +33,20 @@ export function TaskQueue() {
 
   return (
     <Panel
+      className="scroll-mt-4"
+      id="task-queue"
       title="TACTICAL QUEUE"
       action={
         <div className="flex max-w-full gap-1 overflow-x-auto">
           {FILTERS.map((item) => {
-            const count = tasks.filter((task) => matchesFilter(task, item, now)).length;
-            const active = filter === item;
+            const count = tasks.filter((task) => (item === 'LATE' ? isOverdue(task, now) : matchesFilter(task, item, now))).length;
+            const active = lens === item;
             return (
               <button
                 key={item}
                 type="button"
                 aria-pressed={active}
-                onClick={() => setFilter(item)}
+                onClick={() => setLens(item)}
                 className={cn(
                   'min-h-9 shrink-0 px-2 font-display text-[9px] tracking-[0.14em]',
                   active ? 'bg-cyan-glow text-obsidian' : 'border border-cyan-glow/30 text-cyan-glow',

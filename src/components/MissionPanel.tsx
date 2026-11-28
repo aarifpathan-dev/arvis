@@ -8,7 +8,7 @@ import { PriorityTag } from './PriorityTag.tsx';
 
 export function MissionPanel() {
   const now = useNow();
-  const { tasks, completeTask, startFocus } = useCommandCenter();
+  const { tasks, completeTask, startFocus, openDossier } = useCommandCenter();
   const missions = activeMissions(tasks);
 
   return (
@@ -41,7 +41,14 @@ export function MissionPanel() {
                 <p className={cn('font-display text-3xl tabular-nums', countdown.overdue ? 'text-amber-glow' : 'text-cyan-glow')}>
                   {countdown.label}
                 </p>
-                <div className="mt-4 grid grid-cols-2 gap-2">
+                <div className="mt-4 grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openDossier(task.id)}
+                    className="min-h-11 border border-rose-glow/60 font-display text-[10px] tracking-[0.14em] text-rose-glow"
+                  >
+                    BRIEF
+                  </button>
                   <button
                     type="button"
                     onClick={() => startFocus('task', task.id, 25)}

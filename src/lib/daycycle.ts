@@ -1,4 +1,5 @@
 import type { Habit, Task } from '../types.ts';
+import { callsign } from './callsign.ts';
 import { dayKey, streakCount } from './time.ts';
 
 const BRIEFED = 'arvis.briefed';
@@ -63,7 +64,7 @@ export function morningBrief(tasks: Task[], habits: Habit[], now: Date): string 
     .map((habit) => ({ habit, streak: streakCount(habit.completions, now) }))
     .filter((item) => item.streak > 0 && !item.habit.completions.includes(today))
     .sort((a, b) => b.streak - a.streak)[0];
-  const lines = [`Good morning, Sir. ${open.length} mission${open.length === 1 ? ' is' : 's are'} live.`];
+  const lines = [`Good morning, ${callsign()}. ${open.length} mission${open.length === 1 ? ' is' : 's are'} live.`];
   if (critical) lines.push(`Critical contact: ${critical.title}.`);
   else if (overdue[0]) lines.push(`${overdue.length} overdue. First is ${overdue[0].title}.`);
   else lines.push('No critical contacts.');
@@ -79,7 +80,7 @@ export function debriefCopy(tasks: Task[], habits: Habit[], now: Date): string {
     .map((habit) => ({ name: habit.name, streak: streakCount(habit.completions, now) }))
     .sort((a, b) => b.streak - a.streak)[0];
   const streakLine = longest && longest.streak > 0 ? `Longest streak is ${longest.streak} on ${longest.name}.` : 'No active streak.';
-  return `Debrief, Sir. ${done} completed today. ${slipped.length} still open. ${streakLine}`;
+  return `Debrief, ${callsign()}. ${done} completed today. ${slipped.length} still open. ${streakLine}`;
 }
 
 export function claimMorning(now: Date): boolean {

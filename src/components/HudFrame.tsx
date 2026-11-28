@@ -17,14 +17,22 @@ export function Panel({
   action,
   children,
   className,
+  id,
 }: {
   title: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
+  id?: string;
 }) {
   return (
-    <section className={cn('relative border border-cyan-glow/25 bg-[rgba(8,16,28,0.72)] p-3 backdrop-blur-md sm:p-4', className)}>
+    <section
+      id={id}
+      className={cn(
+        'hud-sheen relative border border-cyan-glow/30 bg-[rgba(6,12,22,0.78)] p-3 shadow-[inset_0_1px_0_rgba(0,240,255,0.25),0_0_24px_rgba(0,240,255,0.05)] backdrop-blur-md sm:p-4',
+        className,
+      )}
+    >
       <CornerMarks />
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="font-display text-[11px] tracking-[0.28em] text-cyan-glow">{title}</h2>

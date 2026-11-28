@@ -3,17 +3,47 @@ import { AuthGate } from '../components/AuthGate.tsx';
 import { BootScreen } from '../components/BootScreen.tsx';
 import { useReminders } from '../hooks/useReminders.ts';
 import { playChime, unlockAudio } from '../lib/audio.ts';
+import { callsign, saveCallsign } from '../lib/callsign.ts';
 import { boardPressure, claimMorning, debriefClock, debriefCopy, debriefDue, isOverdue, isQuiet, markDebriefed, morningBrief, saveDebriefClock } from '../lib/daycycle.ts';
-import { matchHabit, matchTask, parseOrder } from '../lib/orders.ts';
+import { boardContext, isDismiss, localAside, resolveTask, type AideTurn } from '../lib/dialogue.ts';
+import {
+  clashSpeech,
+  clockFrom,
+  clockLabel,
+  directiveFrom,
+  dossierLine,
+  draftPlan,
+  findClash,
+  isNo,
+  isYes,
+  markWeekly,
+  namedAs,
+  noteCompletion,
+  planScope,
+  planSpeech,
+  pullQuery,
+  screenOrder,
+  usualLine,
+  wantsReminder,
+  weeklyCopy,
+  weeklyDue,
+  weekStamp,
+  type HoldView,
+  type Lens,
+  type Pending,
+  type PlanLine,
+} from '../lib/presence.ts';
+import { advise, groqConfigured, interpretCommand } from '../lib/groq.ts';
+import { matchHabit, parseOrder } from '../lib/orders.ts';
 import { speakLine, unlockSpeech } from '../lib/speech.ts';
 import { dayKey, streakCount } from '../lib/time.ts';
 import { createHabit, createTask } from '../lib/factory.ts';
-import { interpretCommand } from '../lib/groq.ts';
 import { requestNotificationPermission } from '../lib/notifications.ts';
 import { getRepository, loadLocalBoard, migrateLocalToCloud } from '../lib/repository.ts';
 import { cloudEnabled, supabase } from '../lib/supabase.ts';
 import { snoozeTarget } from '../lib/time.ts';
-import type { Habit, SnoozePreset, Task } from '../types.ts';
+import { fallbackDirective } from '../lib/fallbackParser.ts';
+import type { Directive, Habit, SnoozePreset, Task } from '../types.ts';
 import { CommandContext } from './context.ts';
 import type { CommandCenter, FocusSession, ProviderProps } from './types.ts';
 
@@ -53,6 +83,15 @@ export function CommandProvider({ children }: ProviderProps) {
   const [debrief, setDebrief] = useState<string | null>(null);
   const [debriefAt, setDebriefAt] = useState(debriefClock);
   const overdueRef = useRef<number | null>(null);
+  const threadRef = useRef<AideTurn[]>([]);
+  const lastSubjectRef = useRef<string | null>(null);
+  const pendingRef = useRef<Pending>(null);
+  const weeklySpoken = useRef('');
+  const [hold, setHold] = useState<HoldView | null>(null);
+  const [lens, setLensState] = useState<Lens>('TODAY');
+  const [dossierId, setDossierId] = useState<string | null>(null);
+  const [weekly, setWeekly] = useState<string | null>(null);
+  const [spokenName, setSpokenNameState] = useState(callsign);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authInfo, setAuthInfo] = useState<string | null>(null);
@@ -166,20 +205,32 @@ export function CommandProvider({ children }: ProviderProps) {
     if (!ready) return;
     const now = new Date();
     if (claimMorning(now)) {
-      const text = morningBrief(tasks, habits, now);
+      const pattern = usualLine(tasks, now);
+      const text = [morningBrief(tasks, habits, now), pattern].filter(Boolean).join(' ');
       announce(text);
       if (!muted) speakLine(text);
     }
     if (debriefDue(now)) setDebrief((current) => current ?? debriefCopy(tasks, habits, now));
+    if (weeklyDue(now)) {
+      const text = weeklyCopy(tasks, habits, now);
+      setWeekly((current) => current ?? text);
+      const stamp = weekStamp(now);
+      if (weeklySpoken.current !== stamp) {
+        weeklySpoken.current = stamp;
+        announce(text);
+        if (!muted && !isQuiet(now)) speakLine(text);
+      }
+    }
   }, [ready, tasks, habits, muted, announce]);
 
   useEffect(() => {
     const count = tasks.filter((task) => isOverdue(task, new Date())).length;
     if (overdueRef.current !== null && overdueRef.current > 0 && count === 0) {
-      announce('Board is clean, Sir.');
+      const clear = `Board is clean, ${callsign()}.`;
+      announce(clear);
       if (!muted && !isQuiet(new Date())) {
         playChime();
-        speakLine('Board is clean, Sir.');
+        speakLine(clear);
       }
     }
     overdueRef.current = count;
@@ -210,7 +261,10 @@ export function CommandProvider({ children }: ProviderProps) {
       if (!current) return;
       const completed = !current.completed;
       updateTask(id, { completed, completed_at: completed ? new Date().toISOString() : null });
-      if (completed) setAlerts((queue) => queue.filter((task) => task.id !== id));
+      if (completed) {
+        noteCompletion(current.title, new Date());
+        setAlerts((queue) => queue.filter((task) => task.id !== id));
+      }
     },
     [updateTask],
   );
@@ -240,9 +294,9 @@ export function CommandProvider({ children }: ProviderProps) {
   );
 
   const submitCommand = useCallback(
-    async (raw: string) => {
+    async (raw: string): Promise<'dismiss' | 'continue'> => {
       const command = raw.trim();
-      if (!command || submittingRef.current) return;
+      if (!command || submittingRef.current) return 'continue';
       submittingRef.current = true;
       setSubmitting(true);
       unlockAudio();
@@ -251,21 +305,201 @@ export function CommandProvider({ children }: ProviderProps) {
         const owner = userIdRef.current;
         if (!owner) {
           announce('Uplink is still linking. Repeat the directive in a moment.');
-          return;
+          return 'continue';
         }
         const say = (text: string) => {
           announce(text);
           if (!muted && !isQuiet(new Date())) speakLine(text);
+          const userTurn: AideTurn = { role: 'user', content: command };
+          const replyTurn: AideTurn = { role: 'assistant', content: text };
+          threadRef.current = [...threadRef.current, userTurn, replyTurn].slice(-8);
         };
+        if (isDismiss(command)) {
+          say('Very good, Sir.');
+          return 'dismiss';
+        }
+        const place = async (directive: Directive, force: boolean): Promise<'held' | 'saved'> => {
+          if (!force && directive.due_at) {
+            const clash = findClash(tasksRef.current, directive.due_at);
+            if (clash) {
+              const speech = clashSpeech(clash.other.title, clash.suggested);
+              pendingRef.current = { kind: 'clash', draft: directive, suggested: clash.suggested.toISOString(), other: clash.other.title };
+              setHold({ kind: 'clash', speech, lines: [] });
+              return 'held';
+            }
+          }
+          const task = createTask(owner, directive);
+          await getRepository().saveTask(task);
+          setTasks((prev) => [task, ...prev]);
+          lastSubjectRef.current = task.id;
+          return 'saved';
+        };
+        const pending = pendingRef.current;
+        if (pending && isYes(command)) {
+          if (pending.kind === 'plan') {
+            for (const line of pending.lines) {
+              await place(
+                { title: line.title, due_at: line.due_at, reminder_at: line.due_at, priority: line.priority, category: line.category, jarvis_reply: '' },
+                true,
+              );
+            }
+            pendingRef.current = null;
+            setHold(null);
+            say(`Logged, ${callsign()}.`);
+            return 'continue';
+          }
+          if (pending.kind === 'clash') {
+            await place({ ...pending.draft, due_at: pending.suggested, reminder_at: pending.suggested }, true);
+            pendingRef.current = null;
+            setHold(null);
+            say(`Shifted to ${clockLabel(new Date(pending.suggested))}, ${callsign()}.`);
+            return 'continue';
+          }
+        }
+        if (pending && isNo(command)) {
+          if (pending.kind === 'clash') await place(pending.draft, true);
+          pendingRef.current = null;
+          setHold(null);
+          say(pending.kind === 'clash' ? `Original time kept, ${callsign()}.` : `Standing by, ${callsign()}.`);
+          return 'continue';
+        }
+        if (pending?.kind === 'time') {
+          const when = clockFrom(command, new Date());
+          if (when) {
+            const directive = directiveFrom(pending.title, when, command);
+            directive.priority = pending.priority;
+            directive.category = pending.category;
+            const placed = await place(directive, false);
+            if (placed === 'held' && pendingRef.current?.kind === 'clash') {
+              say(clashSpeech(pendingRef.current.other, new Date(pendingRef.current.suggested)));
+              return 'continue';
+            }
+            pendingRef.current = null;
+            setHold(null);
+            say(`Armed for ${clockLabel(when)}, ${callsign()}.`);
+            return 'continue';
+          }
+        }
+        const renamed = namedAs(command);
+        if (renamed) {
+          saveCallsign(renamed);
+          const next = callsign();
+          setSpokenNameState(next);
+          say(`Very well. I will call you ${next}.`);
+          return 'continue';
+        }
+        const scope = planScope(command);
+        if (scope) {
+          const lines: PlanLine[] = draftPlan(tasksRef.current, habitsRef.current, new Date(), scope);
+          const speech = planSpeech(lines, scope);
+          pendingRef.current = lines.length > 0 ? { kind: 'plan', lines } : null;
+          setHold(lines.length > 0 ? { kind: 'plan', speech, lines } : null);
+          say(speech);
+          return 'continue';
+        }
+        const screen = screenOrder(command);
+        if (screen) {
+          if (screen === 'matrix') document.getElementById('habit-matrix')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (screen === 'late') setLensState('LATE');
+          if (screen === 'all') setLensState('ALL');
+          if (screen === 'today' || screen === 'clear') setLensState('TODAY');
+          if (screen === 'clear') setDossierId(null);
+          if (screen === 'clear') document.getElementById('task-queue')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          say(
+            screen === 'matrix'
+              ? `The matrix is up, ${callsign()}.`
+              : screen === 'late'
+                ? `Only the late contacts, ${callsign()}.`
+                : screen === 'clear'
+                  ? `Board view cleared, ${callsign()}.`
+                  : `The queue is up, ${callsign()}.`,
+          );
+          return 'continue';
+        }
+        const pulled = pullQuery(command);
+        if (pulled) {
+          const found = resolveTask(tasksRef.current, pulled, lastSubjectRef.current);
+          if (!found) {
+            say(`I cannot find ${pulled}, ${callsign()}.`);
+            return 'continue';
+          }
+          lastSubjectRef.current = found.id;
+          setDossierId(found.id);
+          say(dossierLine(found, new Date()));
+          return 'continue';
+        }
+        if (wantsReminder(command)) {
+          const drafted = fallbackDirective(command, new Date());
+          if (!drafted.due_at) {
+            const speech = `What time, ${callsign()}?`;
+            pendingRef.current = { kind: 'time', title: drafted.title, priority: drafted.priority, category: drafted.category };
+            setHold({ kind: 'time', speech, lines: [] });
+            say(speech);
+            return 'continue';
+          }
+        }
+        const aside = localAside(command, tasksRef.current, new Date());
+        if (aside) {
+          say(aside);
+          return 'continue';
+        }
+        if (groqConfigured()) {
+          try {
+            const advice = await advise(command, boardContext(tasksRef.current, habitsRef.current, new Date()), threadRef.current, callsign(), new Date());
+            for (const action of advice.actions) {
+              if (action.type === 'create' && action.title) {
+                const placed = await place(
+                  {
+                    title: action.title,
+                    due_at: action.due_at,
+                    reminder_at: action.reminder_at ?? action.due_at,
+                    priority: action.priority,
+                    category: action.category || 'PERSONAL',
+                    jarvis_reply: advice.reply,
+                  },
+                  false,
+                );
+                if (placed === 'held' && pendingRef.current?.kind === 'clash') {
+                  say(clashSpeech(pendingRef.current.other, new Date(pendingRef.current.suggested)));
+                  return 'continue';
+                }
+              } else if (action.type === 'complete') {
+                const found = resolveTask(tasksRef.current, action.query || action.title, lastSubjectRef.current);
+                if (found) {
+                  lastSubjectRef.current = found.id;
+                  completeTask(found.id);
+                }
+              } else if (action.type === 'move') {
+                const found = resolveTask(tasksRef.current, action.query || action.title, lastSubjectRef.current);
+                if (found) {
+                  lastSubjectRef.current = found.id;
+                  snoozeTask(found.id, action.when);
+                }
+              } else if (action.type === 'habit' && action.name) {
+                const habit = createHabit(owner, action.name);
+                await getRepository().saveHabit(habit);
+                setHabits((prev) => [habit, ...prev]);
+              } else if (action.type === 'mark_habit') {
+                const habit = matchHabit(habitsRef.current, action.query || action.name);
+                const today = dayKey(new Date());
+                if (habit && !habit.completions.includes(today)) toggleHabit(habit.id, today);
+              }
+            }
+            say(advice.reply);
+            return 'continue';
+          } catch {
+            // The local parser still takes the order.
+          }
+        }
         const order = parseOrder(command);
         if (order.kind === 'status') {
           say(morningBrief(tasksRef.current, habitsRef.current, new Date()).replace('Good morning, Sir.', 'Status, Sir.'));
-          return;
+          return 'continue';
         }
         if (order.kind === 'streak') {
           const habit = matchHabit(habitsRef.current, order.query);
           say(habit ? `${habit.name} streak is ${streakCount(habit.completions, new Date())}, Sir.` : `No protocol matches ${order.query}.`);
-          return;
+          return 'continue';
         }
         if (order.kind === 'finish') {
           const habit = matchHabit(habitsRef.current, order.query);
@@ -273,26 +507,28 @@ export function CommandProvider({ children }: ProviderProps) {
             const today = dayKey(new Date());
             if (!habit.completions.includes(today)) toggleHabit(habit.id, today);
             say(`${habit.name} marked for today, Sir.`);
-            return;
+            return 'continue';
           }
-          const found = matchTask(tasksRef.current, order.query);
+          const found = resolveTask(tasksRef.current, order.query, lastSubjectRef.current);
           if (!found) {
             say(`No open mission matches ${order.query}.`);
-            return;
+            return 'continue';
           }
+          lastSubjectRef.current = found.id;
           completeTask(found.id);
           say(`${found.title} complete, Sir.`);
-          return;
+          return 'continue';
         }
         if (order.kind === 'move') {
-          const found = matchTask(tasksRef.current, order.query);
+          const found = resolveTask(tasksRef.current, order.query, lastSubjectRef.current);
           if (!found) {
             say(`No open mission matches ${order.query}.`);
-            return;
+            return 'continue';
           }
+          lastSubjectRef.current = found.id;
           snoozeTask(found.id, 'tomorrow');
           say(`${found.title} moved to tomorrow, Sir.`);
-          return;
+          return 'continue';
         }
         const clauses = order.kind === 'chain' ? order.clauses : [command];
         const replies: string[] = [];
@@ -305,15 +541,19 @@ export function CommandProvider({ children }: ProviderProps) {
             replies.push(result.jarvis_reply);
             continue;
           }
-          const task = createTask(owner, result.directive);
-          await getRepository().saveTask(task);
-          setTasks((prev) => [task, ...prev]);
+          const placed = await place(result.directive, false);
+          if (placed === 'held' && pendingRef.current?.kind === 'clash') {
+            say(clashSpeech(pendingRef.current.other, new Date(pendingRef.current.suggested)));
+            return 'continue';
+          }
           replies.push(result.directive.jarvis_reply);
         }
         say(replies.join(' '));
+        return 'continue';
       } catch (error) {
         const detail = error instanceof Error ? error.message.replace(/\s+/g, ' ').trim().slice(0, 160) : '';
         announce(detail ? `Directive rejected. ${detail}` : 'Directive rejected. The core could not store that command.');
+        return 'continue';
       } finally {
         submittingRef.current = false;
         setSubmitting(false);
@@ -399,6 +639,30 @@ export function CommandProvider({ children }: ProviderProps) {
     }, delay);
     return () => window.clearTimeout(timer);
   }, [focus, completeTask, toggleHabit, muted, announce]);
+
+  const openDossier = useCallback(
+    (id: string) => {
+      const task = tasksRef.current.find((item) => item.id === id);
+      if (!task) return;
+      setDossierId(id);
+      const line = dossierLine(task, new Date());
+      announce(line);
+      if (!muted && !isQuiet(new Date())) speakLine(line);
+    },
+    [announce, muted],
+  );
+
+  const closeDossier = useCallback(() => setDossierId(null), []);
+
+  const setSpokenName = useCallback((name: string) => {
+    saveCallsign(name);
+    setSpokenNameState(callsign());
+  }, []);
+
+  const dismissWeekly = useCallback(() => {
+    markWeekly(new Date());
+    setWeekly(null);
+  }, []);
 
   const dismissDebrief = useCallback(() => {
     markDebriefed(new Date());
@@ -496,7 +760,17 @@ export function CommandProvider({ children }: ProviderProps) {
     focus,
     debrief,
     debriefAt,
+    spokenName,
+    lens,
+    hold,
+    dossierId,
+    weekly,
     toggleMute,
+    setSpokenName,
+    setLens: setLensState,
+    openDossier,
+    closeDossier,
+    dismissWeekly,
     startFocus,
     cancelFocus,
     dismissDebrief,

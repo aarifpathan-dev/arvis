@@ -1,14 +1,22 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useCommandHotkey } from '../hooks/useCommandHotkey.ts';
-import { useVoiceCapture } from '../hooks/useVoiceCapture.ts';
+import { useSophie } from '../hooks/useVoiceCapture.ts';
 import { unlockAudio } from '../lib/audio.ts';
+import { callsign } from '../lib/callsign.ts';
 import { requestNotificationPermission } from '../lib/notifications.ts';
+import { speakLine } from '../lib/speech.ts';
+import { cn } from '../lib/cn.ts';
 import { useCommandCenter } from '../state/useCommandCenter.ts';
 import { ArcReactor } from './ArcReactor.tsx';
 import { CornerMarks } from './HudFrame.tsx';
 
+function greetings(): string[] {
+  const name = callsign();
+  return [`Yes, ${name}?`, `At your service, ${name}.`, `Go ahead, ${name}.`];
+}
+
 export function CommandDeck() {
-  const { submitCommand, submitting, announce, pressure } = useCommandCenter();
+  const { submitCommand, submitting, announce, pressure, muted } = useCommandCenter();
   const inputRef = useRef<HTMLInputElement>(null);
   const history = useRef<string[]>([]);
   const cursor = useRef(-1);
@@ -24,18 +32,39 @@ export function CommandDeck() {
     void submitCommand(command);
   };
 
-  const voice = useVoiceCapture((text, isFinal) => {
-    setDraft(text);
-    if (isFinal) commit(text);
+  const voice = useSophie({
+    onCommand: (text) => submitCommand(text),
+    onWake: () => {
+      const options = greetings();
+      const line = options[Math.floor(Math.random() * options.length)] ?? `Yes, ${callsign()}?`;
+      announce(line);
+      if (!muted) speakLine(line);
+    },
+    onBlocked: () => announce('Sophie needs the microphone, Sir. Allow it, then tap the core again.'),
   });
 
+  const toggleRef = useRef(voice.toggle);
+  toggleRef.current = voice.toggle;
+  useEffect(() => {
+    const arm = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest('button')) return;
+      toggleRef.current();
+    };
+    window.addEventListener('pointerdown', arm, { once: true });
+    return () => window.removeEventListener('pointerdown', arm);
+  }, []);
+
+  const caption =
+    voice.phase === 'follow' ? 'I AM WITH YOU, SIR.' : voice.phase === 'standby' ? 'LISTENING FOR HEY SOPHIE' : 'TAP ONCE. THEN SAY HEY SOPHIE.';
+
   return (
-    <section className="relative border border-cyan-glow/35 bg-[rgba(8,16,28,0.6)] p-3 backdrop-blur-md sm:p-5">
+    <section className="hud-sweep hud-sheen relative border border-cyan-glow/40 bg-[rgba(6,12,22,0.72)] p-3 shadow-[inset_0_1px_0_rgba(0,240,255,0.35),0_0_32px_rgba(0,240,255,0.08)] backdrop-blur-md sm:p-5">
       <CornerMarks />
       <div className="grid items-center gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
         <div className="flex justify-center">
           <ArcReactor
-            listening={voice.listening}
+            phase={voice.phase}
             pressure={pressure}
             onClick={() => {
               unlockAudio();
@@ -50,21 +79,33 @@ export function CommandDeck() {
           />
         </div>
         <div>
-          <p className="font-display text-[10px] tracking-[0.32em] text-cyan-glow">COMMAND UPLINK</p>
-          <p className="mt-1 text-[11px] tracking-[0.14em] text-dim">{voice.listening ? 'LISTENING' : 'VOICE OR TEXT'}</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="font-display text-[10px] tracking-[0.32em] text-cyan-glow">SOPHIE // VOICE LINK</p>
+            <span className={cn('size-2 rounded-full', voice.armed ? 'bg-rose-glow shadow-[0_0_10px_#ffb7d5]' : 'bg-dim')} />
+          </div>
+          <p className="mt-1 text-[11px] tracking-[0.14em] text-rose-glow">{caption}</p>
+          <div className="mt-3 flex h-6 items-end gap-1" aria-hidden>
+            {Array.from({ length: 12 }, (_, index) => (
+              <span
+                key={index}
+                className={cn('w-1 bg-cyan-glow/80', voice.armed ? 'sophie-bar h-5' : 'h-1 bg-cyan-glow/30')}
+                style={voice.armed ? { animationDelay: `${index * 0.08}s` } : undefined}
+              />
+            ))}
+          </div>
+          {voice.transcript && <p className="mt-2 text-sm text-ink">“{voice.transcript}”</p>}
           <form
             className="mt-3"
             onSubmit={(event) => {
               event.preventDefault();
-              voice.stop();
               commit(draft);
             }}
           >
             <label className="sr-only" htmlFor="command-input">
               A.R.V.I.S. command input
             </label>
-            <div className="flex items-stretch border border-cyan-glow/40 bg-black/45">
-              <span className="grid place-items-center px-3 text-amber-glow" aria-hidden>
+            <div className={cn('flex items-stretch border bg-black/45', voice.phase === 'follow' ? 'border-rose-glow/70' : 'border-cyan-glow/40')}>
+              <span className="grid place-items-center px-3 text-rose-glow" aria-hidden>
                 ❯
               </span>
               <input
@@ -77,7 +118,7 @@ export function CommandDeck() {
                 autoCorrect="off"
                 spellCheck={false}
                 enterKeyHint="done"
-                placeholder="Remind me to check server logs tomorrow at 6 PM"
+                placeholder="Hey Sophie, remind me to call Mom at 8"
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -102,9 +143,7 @@ export function CommandDeck() {
             </div>
           </form>
           <p className="mt-2 text-[11px] leading-5 text-dim">
-            Press <kbd className="border border-cyan-glow/30 px-1 text-cyan-glow">/</kbd> or{' '}
-            <kbd className="border border-cyan-glow/30 px-1 text-cyan-glow">Ctrl/Cmd+K</kbd> to focus. Prefix a line with{' '}
-            <span className="text-ink">habit</span> to add a protocol.
+            Say <span className="text-rose-glow">Hey Sophie</span>. She stays in the conversation, remembers the last order, and steps back when you say that will be all.
           </p>
         </div>
       </div>

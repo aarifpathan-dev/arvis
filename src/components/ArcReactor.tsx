@@ -1,25 +1,40 @@
 import { Mic } from 'lucide-react';
 import { motion, useReducedMotion } from 'framer-motion';
+import { useEffect, useState } from 'react';
 import { cn } from '../lib/cn.ts';
 
 export function ArcReactor({
-  listening,
+  phase,
   pressure = 'nominal',
   onClick,
 }: {
-  listening: boolean;
+  phase: 'off' | 'standby' | 'follow';
   pressure?: 'clear' | 'nominal' | 'threat';
   onClick: () => void;
 }) {
   const reduce = useReducedMotion();
+  const awake = phase !== 'off';
+  const live = phase === 'follow';
+  const [speaking, setSpeaking] = useState(false);
+  useEffect(() => {
+    const on = () => setSpeaking(true);
+    const off = () => setSpeaking(false);
+    window.addEventListener('arvis-speech-start', on);
+    window.addEventListener('arvis-speech-end', off);
+    return () => {
+      window.removeEventListener('arvis-speech-start', on);
+      window.removeEventListener('arvis-speech-end', off);
+    };
+  }, []);
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={listening}
-      aria-label={listening ? 'Stop voice capture' : 'Start voice capture'}
+      aria-pressed={awake}
+      aria-label={awake ? 'Sleep Sophie' : 'Wake Sophie'}
       className="relative grid size-44 place-items-center sm:size-52"
     >
+      {awake && <span className="absolute -inset-3 rounded-full bg-rose-glow/10 blur-md" />}
       <span
         className={cn(
           'absolute inset-1 rounded-full border',
@@ -33,29 +48,31 @@ export function ArcReactor({
           !reduce && (pressure === 'clear' ? 'animate-spin-calm' : 'animate-spin-rev'),
         )}
       />
-      <span className="absolute inset-9 rounded-full border border-amber-glow/80" />
+      <span className={cn('absolute inset-9 rounded-full border', live ? 'border-rose-glow' : 'border-amber-glow/80')} />
       <span
         className={cn(
           'absolute inset-14 rounded-full bg-cyan-glow/10 shadow-[0_0_36px_rgba(0,240,255,0.35)]',
-          listening && 'bg-amber-glow/15 shadow-[0_0_40px_rgba(255,170,0,0.45)]',
+          live && 'bg-rose-glow/20 shadow-[0_0_42px_rgba(255,183,213,0.55)]',
+          speaking && 'scale-125 bg-rose-glow/30 shadow-[0_0_56px_rgba(255,183,213,0.75)] transition-transform duration-300',
+          awake && !live && !speaking && 'shadow-[0_0_28px_rgba(0,240,255,0.28)]',
         )}
       />
       {!reduce &&
         Array.from({ length: 12 }, (_, index) => (
           <motion.span
             key={index}
-            className={cn('absolute top-1/2 left-1/2 w-px origin-center', listening ? 'bg-amber-glow' : 'bg-cyan-glow')}
+            className={cn('absolute top-1/2 left-1/2 w-px origin-center', live ? 'bg-rose-glow' : 'bg-cyan-glow')}
             style={{ height: 14 }}
             animate={{
               rotate: index * 30,
               y: -72,
-              scaleY: listening ? [0.35, 1.35, 0.5] : 0.45,
-              opacity: listening ? 1 : 0.4,
+              scaleY: live ? [0.35, 1.35, 0.5] : awake ? 0.7 : 0.45,
+              opacity: live ? 1 : awake ? 0.7 : 0.35,
             }}
-            transition={listening ? { duration: 0.55, repeat: Infinity, delay: index * 0.04, ease: 'easeInOut' } : { duration: 0.2 }}
+            transition={live ? { duration: 0.7, repeat: Infinity, delay: index * 0.04, ease: 'easeInOut' } : { duration: 0.2 }}
           />
         ))}
-      <Mic className={cn('relative z-10', listening ? 'text-amber-glow' : 'text-cyan-glow')} size={22} aria-hidden />
+      <Mic className={cn('relative z-10', live ? 'text-rose-glow' : 'text-cyan-glow')} size={22} aria-hidden />
     </button>
   );
 }

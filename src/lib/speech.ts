@@ -1,5 +1,9 @@
-const FEMALE = /female|woman|zira|samantha|victoria|karen|moira|veena|aria|jenny|libby|fiona|susan|serena|allison/i;
-const MALE = /male|david|daniel|ravi|alex|fred|aaron|george/i;
+const SWEET = /samantha|victoria|moira|fiona|karen|serena|allison|hazel|libby|susan|veena|heera|neerja|swara|aria|jenny|natural|neural/i;
+const HARSH = /zira|david|mark|ravi|george|daniel|fred/i;
+const FEMALE = /female|woman/i;
+const MALE = /\bmale\b/i;
+
+let speaking = false;
 
 function rankedVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
   const english = voices.filter((voice) => voice.lang.toLowerCase().startsWith('en'));
@@ -11,13 +15,24 @@ function rankedVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | nul
         const lang = voice.lang.toLowerCase();
         let score = 0;
         if (lang.startsWith('en')) score += 2;
-        if (lang.includes('-in') || lang.includes('_in')) score += 3;
-        if (FEMALE.test(name)) score += 6;
-        if (MALE.test(name)) score -= 5;
+        if (lang.includes('-gb') || lang.includes('-uk')) score += 6;
+        if (SWEET.test(name)) score += 8;
+        if (FEMALE.test(name)) score += 4;
+        if (HARSH.test(name)) score -= 8;
+        if (MALE.test(name)) score -= 6;
         return { voice, score };
       })
       .sort((left, right) => right.score - left.score)[0]?.voice ?? null
   );
+}
+
+export function isSpeaking(): boolean {
+  return speaking;
+}
+
+function markSpeaking(active: boolean): void {
+  speaking = active;
+  window.dispatchEvent(new Event(active ? 'arvis-speech-start' : 'arvis-speech-end'));
 }
 
 export function unlockSpeech(): void {
@@ -35,14 +50,18 @@ export function speakLine(phrase: string): void {
   if (typeof speechSynthesis === 'undefined' || phrase.trim().length === 0) return;
   const speak = () => {
     const utterance = new SpeechSynthesisUtterance(phrase);
-    utterance.lang = 'en-IN';
-    utterance.rate = 0.95;
-    utterance.pitch = 1.12;
+    utterance.lang = 'en-GB';
+    utterance.rate = 0.92;
+    utterance.pitch = 1.08;
+    utterance.volume = 0.86;
     const voice = rankedVoice(speechSynthesis.getVoices());
     if (voice) {
       utterance.voice = voice;
       utterance.lang = voice.lang;
     }
+    utterance.onstart = () => markSpeaking(true);
+    utterance.onend = () => markSpeaking(false);
+    utterance.onerror = () => markSpeaking(false);
     speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
   };
@@ -55,5 +74,5 @@ export function speakLine(phrase: string): void {
 }
 
 export function speakReminder(title: string): void {
-  speakLine(`Reminder. ${title}`);
+  speakLine(`Just a gentle reminder, Sir. ${title}.`);
 }

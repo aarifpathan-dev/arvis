@@ -20,7 +20,7 @@ export function HabitMatrix() {
   };
 
   return (
-    <Panel title="DAILY PROTOCOL MATRIX">
+    <Panel title="DAILY PROTOCOL MATRIX" id="habit-matrix" className="scroll-mt-4">
       <div className="grid grid-cols-[minmax(0,1fr)_repeat(7,1.25rem)] gap-y-2 gap-x-1">
         <span />
         {days.map((day, index) => (

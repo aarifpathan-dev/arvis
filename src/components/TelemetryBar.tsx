@@ -67,12 +67,13 @@ export function TelemetryBar() {
   const stats = todayStats(tasks, now);
 
   return (
-    <header className="relative border border-cyan-glow/30 bg-obsidian/75 px-3 py-3 backdrop-blur-md sm:px-4">
+    <header className="hud-sheen relative border border-cyan-glow/30 bg-obsidian/75 px-3 py-3 shadow-[inset_0_1px_0_rgba(0,240,255,0.25)] backdrop-blur-md sm:px-4">
       <CornerMarks />
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <p className="font-display text-sm tracking-[0.32em] text-cyan-glow sm:text-base">A.R.V.I.S.</p>
           <p className="text-[10px] tracking-[0.22em] text-dim">DAILY COMMAND CENTER</p>
+          <p className="text-[10px] tracking-[0.18em] text-rose-glow">SOPHIE ON THE LINE</p>
         </div>
         <div className="min-w-[8.5rem] text-center">
           <p className="font-display text-2xl tabular-nums tracking-[0.16em] text-ink sm:text-3xl">{stamp(now, 'HH:mm:ss')}</p>

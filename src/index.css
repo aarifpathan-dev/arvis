@@ -6,6 +6,7 @@
   --color-obsidian: #05080f;
   --color-cyan-glow: #00f0ff;
   --color-amber-glow: #ffaa00;
+  --color-rose-glow: #ffb7d5;
   --color-ink: #d7f7ff;
   --color-dim: #8aa0b5;
   --animate-spin-slow: spin-slow 22s linear infinite;
@@ -72,6 +73,50 @@ input {
 * {
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 240, 255, 0.45) transparent;
+}
+
+.hud-sheen {
+  background-image: linear-gradient(180deg, rgba(0, 240, 255, 0.09), transparent 32%);
+}
+
+.hud-sweep {
+  position: relative;
+}
+
+.hud-sweep::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 28%;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, 0.16), transparent);
+  animation: hud-sweep 7s ease-in-out infinite;
+}
+
+@keyframes hud-sweep {
+  0% {
+    transform: translateX(-140%);
+  }
+  100% {
+    transform: translateX(420%);
+  }
+}
+
+.sophie-bar {
+  transform-origin: center;
+  animation: sophie-bar 0.9s ease-in-out infinite;
+}
+
+@keyframes sophie-bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

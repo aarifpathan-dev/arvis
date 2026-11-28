@@ -1,4 +1,5 @@
 import type { Directive, InterpretResult, Priority } from '../types.ts';
+import type { AideAction, AideTurn } from './dialogue.ts';
 import { fallbackDirective, inferCategory } from './fallbackParser.ts';
 import { confirmationFor, toLocalISO } from './time.ts';
 
@@ -109,6 +110,80 @@ async function groqDirective(command: string, now: Date): Promise<Directive> {
   if (!response.ok) throw new Error(`Groq responded ${response.status}.`);
   const payload: unknown = await response.json();
   return coerce(parseJson(readContent(payload)));
+}
+
+function aidePrompt(now: Date, board: string, name: string): string {
+  return [
+    'You are Sophie, the voice of A.R.V.I.S. Behave as JARVIS does: calm, precise, dry, never chatty, never excited.',
+    `Always address the user as ${name}. One or two short sentences. No emoji. No lists.`,
+    'You can see the mission board and the recent conversation. Resolve "it", "that", and "the first one" from them.',
+    'Carry out the request with actions. If the user is only talking, return an empty actions array.',
+    'Never invent a mission the user did not ask for.',
+    `Local datetime: ${toLocalISO(now)}.`,
+    board,
+    'Return strict JSON:',
+    '{"reply": string, "actions": Array<{"type": "create"|"complete"|"move"|"habit"|"mark_habit", "title": string, "query": string, "name": string, "due_at": string|null, "reminder_at": string|null, "priority": "CRITICAL"|"HIGH"|"ROUTINE", "category": string, "when": "15m"|"1h"|"tomorrow"}>} ',
+    'create logs a mission. complete closes one. move reschedules one. habit adds a protocol. mark_habit checks a protocol for today.',
+    'For create, copy the spoken time into due_at and reminder_at as ISO strings. Use null when no time was spoken.',
+  ].join('\n');
+}
+
+function asAction(value: unknown): AideAction | null {
+  if (!value || typeof value !== 'object') return null;
+  const record = value as Record<string, unknown>;
+  const type = record.type;
+  if (type !== 'create' && type !== 'complete' && type !== 'move' && type !== 'habit' && type !== 'mark_habit') return null;
+  const when = record.when === '15m' || record.when === '1h' || record.when === 'tomorrow' ? record.when : 'tomorrow';
+  return {
+    type,
+    title: typeof record.title === 'string' ? tidy(record.title, 180) : '',
+    query: typeof record.query === 'string' ? record.query.replace(/\s+/g, ' ').trim().slice(0, 180) : '',
+    name: typeof record.name === 'string' ? tidy(record.name, 40) : '',
+    due_at: asIso(record.due_at),
+    reminder_at: asIso(record.reminder_at),
+    priority: asPriority(record.priority),
+    category:
+      (typeof record.category === 'string' ? record.category.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().slice(0, 16) : '') ||
+      'PERSONAL',
+    when,
+  };
+}
+
+export async function advise(command: string, board: string, history: AideTurn[], name = 'Sir', now = new Date()): Promise<{ reply: string; actions: AideAction[] }> {
+  const key = import.meta.env.VITE_GROQ_API_KEY?.trim() ?? '';
+  const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    method: 'POST',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12000),
+    headers: {
+      Authorization: `Bearer ${key}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: 'llama-3.3-70b-versatile',
+      temperature: 0.4,
+      max_tokens: 500,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: aidePrompt(now, board, name) },
+        ...history.slice(-8).map((turn) => ({ role: turn.role, content: turn.content })),
+        { role: 'user', content: command },
+      ],
+    }),
+  });
+  if (!response.ok) throw new Error(`Groq responded ${response.status}.`);
+  const payload: unknown = await response.json();
+  const parsed = parseJson(readContent(payload));
+  if (!parsed || typeof parsed !== 'object') throw new Error('Groq returned an empty reply.');
+  const record = parsed as Record<string, unknown>;
+  const reply = typeof record.reply === 'string' ? record.reply.replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+  const actions = Array.isArray(record.actions)
+    ? record.actions
+        .map(asAction)
+        .filter((action): action is AideAction => action !== null)
+        .slice(0, 4)
+    : [];
+  return { reply: reply || 'Understood, Sir.', actions };
 }
 
 export async function interpretCommand(command: string, now = new Date()): Promise<InterpretResult> {
