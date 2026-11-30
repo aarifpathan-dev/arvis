@@ -59,6 +59,10 @@ export function wantsReminder(text: string): boolean {
   return /\b(?:remind|reminder|alarm|ping me|set a timer)\b/i.test(text);
 }
 
+export function shouldLog(text: string): boolean {
+  return /\b(remind|reminder|add|create|log|schedule|remember|note|todo|task|buy|call|email|pay|need to|have to|don'?t forget)\b/i.test(text);
+}
+
 export function namedAs(text: string): string | null {
   const match = /^(?:call me|address me as|my name is)\s+(.+)$/i.exec(text.trim());
   return match?.[1] ? match[1].replace(/[?.!]+$/g, '').trim() : null;

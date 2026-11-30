@@ -1,14 +1,15 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useNow } from '../hooks/useNow.ts';
 import { useCommandHotkey } from '../hooks/useCommandHotkey.ts';
 import { useSophie } from '../hooks/useVoiceCapture.ts';
 import { unlockAudio } from '../lib/audio.ts';
 import { callsign } from '../lib/callsign.ts';
 import { requestNotificationPermission } from '../lib/notifications.ts';
 import { speakLine } from '../lib/speech.ts';
+import { todayStats } from '../lib/tasks.ts';
 import { cn } from '../lib/cn.ts';
 import { useCommandCenter } from '../state/useCommandCenter.ts';
 import { ArcReactor } from './ArcReactor.tsx';
-import { CornerMarks } from './HudFrame.tsx';
 
 function greetings(): string[] {
   const name = callsign();
@@ -16,7 +17,9 @@ function greetings(): string[] {
 }
 
 export function CommandDeck() {
-  const { submitCommand, submitting, announce, pressure, muted } = useCommandCenter();
+  const now = useNow();
+  const { submitCommand, submitting, announce, pressure, muted, tasks } = useCommandCenter();
+  const stats = todayStats(tasks, now);
   const inputRef = useRef<HTMLInputElement>(null);
   const history = useRef<string[]>([]);
   const cursor = useRef(-1);
@@ -43,29 +46,17 @@ export function CommandDeck() {
     onBlocked: () => announce('Sophie needs the microphone, Sir. Allow it, then tap the core again.'),
   });
 
-  const toggleRef = useRef(voice.toggle);
-  toggleRef.current = voice.toggle;
-  useEffect(() => {
-    const arm = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Element && target.closest('button')) return;
-      toggleRef.current();
-    };
-    window.addEventListener('pointerdown', arm, { once: true });
-    return () => window.removeEventListener('pointerdown', arm);
-  }, []);
-
   const caption =
     voice.phase === 'follow' ? 'I AM WITH YOU, SIR.' : voice.phase === 'standby' ? 'LISTENING FOR HEY SOPHIE' : 'TAP ONCE. THEN SAY HEY SOPHIE.';
 
   return (
-    <section className="jarvis-plate hud-sweep hud-sheen relative border border-cyan-glow/40 p-3 backdrop-blur-md sm:p-5">
-      <CornerMarks />
-      <div className="grid items-center gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
-        <div className="flex justify-center">
+    <section className="mx-auto w-full max-w-xl">
+      <p className="text-center text-[10px] tracking-[0.42em] text-cyan-glow/80">SYSTEM REACTOR</p>
+      <div className="mt-2 flex justify-center">
           <ArcReactor
             phase={voice.phase}
             pressure={pressure}
+            readout={stats.total === 0 ? '—' : `${stats.pct}%`}
             onClick={() => {
               unlockAudio();
               void requestNotificationPermission();
@@ -77,23 +68,11 @@ export function CommandDeck() {
               voice.toggle();
             }}
           />
-        </div>
-        <div>
-          <div className="flex items-center justify-between gap-3">
-            <p className="font-display text-[10px] tracking-[0.32em] text-cyan-glow">SOPHIE // VOICE LINK</p>
-            <span className={cn('size-2 rounded-full', voice.armed ? 'bg-gold-glow shadow-[0_0_10px_#e8c56b]' : 'bg-dim')} />
-          </div>
-          <p className="mt-1 text-[11px] tracking-[0.14em] text-gold-glow">{caption}</p>
-          <div className="mt-3 flex h-6 items-end gap-1" aria-hidden>
-            {Array.from({ length: 12 }, (_, index) => (
-              <span
-                key={index}
-                className={cn('w-1 bg-cyan-glow/80', voice.armed ? 'sophie-bar h-5' : 'h-1 bg-cyan-glow/30')}
-                style={voice.armed ? { animationDelay: `${index * 0.08}s` } : undefined}
-              />
-            ))}
-          </div>
-          {voice.transcript && <p className="mt-2 text-sm text-ink">“{voice.transcript}”</p>}
+      </div>
+      <p className="text-center text-[10px] tracking-[0.28em] text-cyan-glow/70">LOCAL TELEMETRY / {voice.armed ? 'LISTENING' : 'STANDBY'}</p>
+      <p className="mt-1 text-center text-[10px] tracking-[0.16em] text-dim">{caption}</p>
+      {voice.transcript && <p className="mt-2 text-center text-sm text-ink">“{voice.transcript}”</p>}
+      <div>
           <form
             className="mt-3"
             onSubmit={(event) => {
@@ -142,10 +121,9 @@ export function CommandDeck() {
               </button>
             </div>
           </form>
-          <p className="mt-2 text-[11px] leading-5 text-dim">
-            Say <span className="text-gold-glow">Hey Sophie</span>, then your sentence. She takes it when you pause, and she ignores the room until you call her again.
+          <p className="mt-2 text-center text-[11px] leading-5 text-dim">
+            Say <span className="text-cyan-glow">Hey Sophie</span>, then your sentence. She takes it when you pause.
           </p>
-        </div>
       </div>
     </section>
   );

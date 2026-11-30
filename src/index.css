@@ -3,13 +3,13 @@
 @theme {
   --font-display: "Orbitron", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --color-obsidian: #03060c;
-  --color-cyan-glow: #00e7ff;
+  --color-obsidian: #020814;
+  --color-cyan-glow: #3cf0ff;
   --color-amber-glow: #ffaa00;
   --color-gold-glow: #e8c56b;
   --color-rose-glow: #e8c56b;
   --color-ink: #d7f6ff;
-  --color-dim: #8aa0b5;
+  --color-dim: #6d8fa3;
   --animate-spin-slow: spin-slow 22s linear infinite;
   --animate-spin-fast: spin-slow 6s linear infinite;
   --animate-spin-calm: spin-slow 40s linear infinite;
@@ -30,20 +30,17 @@
 
 html {
   color-scheme: dark;
-  background: #03060c;
+  background: #020814;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
   overflow-x: hidden;
-  background-color: #03060c;
+  background-color: #020814;
   background-image:
-    radial-gradient(ellipse at 50% -10%, rgba(0, 180, 255, 0.18), transparent 42%),
-    radial-gradient(ellipse at center, transparent 30%, #03060c 78%),
-    linear-gradient(rgba(0, 231, 255, 0.055) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 231, 255, 0.055) 1px, transparent 1px);
-  background-size: auto, auto, 36px 36px, 36px 36px;
+    radial-gradient(ellipse at 50% 42%, rgba(0, 140, 190, 0.16), transparent 46%),
+    radial-gradient(ellipse at center, transparent 40%, #020814 80%);
   color: #d7f6ff;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   -webkit-font-smoothing: antialiased;
@@ -106,12 +103,14 @@ input {
   }
 }
 
-.jarvis-plate {
-  background-color: rgba(3, 10, 18, 0.84);
+.jarvis-plate,
+.hud-card {
+  border-radius: 0.85rem;
+  background-color: rgba(4, 18, 32, 0.72);
   box-shadow:
-    inset 0 0 0 1px rgba(0, 231, 255, 0.32),
-    inset 0 0 28px rgba(0, 231, 255, 0.05),
-    0 0 22px rgba(0, 231, 255, 0.07);
+    inset 0 0 0 1px rgba(60, 240, 255, 0.22),
+    inset 0 0 24px rgba(0, 180, 220, 0.05),
+    0 0 18px rgba(0, 180, 220, 0.05);
 }
 
 .reactor-ticks {

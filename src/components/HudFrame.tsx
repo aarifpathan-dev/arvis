@@ -29,11 +29,10 @@ export function Panel({
     <section
       id={id}
       className={cn(
-        'jarvis-plate hud-sheen relative border border-cyan-glow/35 p-3 backdrop-blur-md sm:p-4',
+        'hud-card relative p-3 backdrop-blur-md sm:p-4',
         className,
       )}
     >
-      <CornerMarks />
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="font-display text-[11px] tracking-[0.28em] text-cyan-glow">{title}</h2>
         {action}

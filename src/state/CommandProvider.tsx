@@ -24,6 +24,7 @@ import {
   pullQuery,
   screenOrder,
   usualLine,
+  shouldLog,
   wantsReminder,
   weeklyCopy,
   weeklyDue,
@@ -454,8 +455,10 @@ export function CommandProvider({ children }: ProviderProps) {
               if (!groqConfigured()) throw new Error('local');
               advice = await advise(command, board, threadRef.current, name, new Date());
             }
+            let stored = false;
             for (const action of advice.actions) {
               if (action.type === 'create' && action.title) {
+                stored = true;
                 const placed = await place(
                   {
                     title: action.title,
@@ -474,27 +477,35 @@ export function CommandProvider({ children }: ProviderProps) {
               } else if (action.type === 'complete') {
                 const found = resolveTask(tasksRef.current, action.query || action.title, lastSubjectRef.current);
                 if (found) {
+                  stored = true;
                   lastSubjectRef.current = found.id;
                   completeTask(found.id);
                 }
               } else if (action.type === 'move') {
                 const found = resolveTask(tasksRef.current, action.query || action.title, lastSubjectRef.current);
                 if (found) {
+                  stored = true;
                   lastSubjectRef.current = found.id;
                   snoozeTask(found.id, action.when);
                 }
               } else if (action.type === 'habit' && action.name) {
+                stored = true;
                 const habit = createHabit(owner, action.name);
                 await getRepository().saveHabit(habit);
                 setHabits((prev) => [habit, ...prev]);
               } else if (action.type === 'mark_habit') {
                 const habit = matchHabit(habitsRef.current, action.query || action.name);
                 const today = dayKey(new Date());
-                if (habit && !habit.completions.includes(today)) toggleHabit(habit.id, today);
+                if (habit && !habit.completions.includes(today)) {
+                  stored = true;
+                  toggleHabit(habit.id, today);
+                }
               }
             }
-            say(advice.reply);
-            return 'continue';
+            if (stored || !shouldLog(command)) {
+              say(advice.reply);
+              return 'continue';
+            }
           } catch {
             // The local parser still takes the order.
           }

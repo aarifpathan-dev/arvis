@@ -73,6 +73,7 @@ export function useSophie(handlers: {
   const dismissedRef = useRef(false);
   const lastRef = useRef('');
   const quietTimerRef = useRef(0);
+  const awaitingSpeechRef = useRef(false);
   const [armed, setArmed] = useState(false);
   const [phase, setPhase] = useState<SophiePhase>('off');
   const [transcript, setTranscript] = useState('');
@@ -116,59 +117,49 @@ export function useSophie(handlers: {
     recognition.continuous = false;
     recognition.interimResults = true;
     let latest = '';
-    const resumeLater = () => {
-      window.setTimeout(() => {
-        if (!armedRef.current || isSpeaking() || !holdRef.current) return;
-        holdRef.current = false;
-        if (dismissedRef.current || Date.now() >= followUntilRef.current) {
-          dismissedRef.current = false;
-          followUntilRef.current = 0;
-          setPhase('standby');
-        } else {
-          setPhase('follow');
-        }
-        start();
-      }, 1100);
+    const closeEar = () => {
+      armedRef.current = false;
+      holdRef.current = false;
+      followUntilRef.current = 0;
+      awaitingSpeechRef.current = false;
+      window.clearTimeout(quietTimerRef.current);
+      setArmed(false);
+      setPhase('off');
+      setTranscript('');
     };
     const accept = (text: string) => {
       if (text === lastRef.current) {
-        holdRef.current = false;
-        start();
+        closeEar();
         return;
       }
       const followUp = Date.now() < followUntilRef.current;
       const parsed = takeCommand(text, followUp);
       if (!parsed.heard || (parsed.command.length > 0 && isRoomNoise(parsed.command))) {
-        if (followUp) followUntilRef.current = 0;
-        setTranscript('');
-        setPhase('standby');
-        holdRef.current = false;
-        start();
+        closeEar();
         return;
       }
       lastRef.current = text;
-      holdRef.current = true;
       if (!parsed.command) {
         dismissedRef.current = false;
         followUntilRef.current = Date.now() + FOLLOW_MS;
+        holdRef.current = true;
+        awaitingSpeechRef.current = true;
         setPhase('follow');
         setTranscript('');
         handlersRef.current.onWake();
-        resumeLater();
+        window.setTimeout(() => {
+          if (!armedRef.current || !awaitingSpeechRef.current || isSpeaking()) return;
+          awaitingSpeechRef.current = false;
+          holdRef.current = false;
+          start();
+        }, 1100);
         return;
       }
-      dismissedRef.current = false;
-      followUntilRef.current = 0;
-      setPhase('standby');
       setTranscript('');
       void Promise.resolve(handlersRef.current.onCommand(parsed.command)).then((mode) => {
-        if (mode === 'dismiss') {
-          dismissedRef.current = true;
-          followUntilRef.current = 0;
-          if (armedRef.current) setPhase('standby');
-        }
+        if (mode === 'dismiss') dismissedRef.current = true;
       });
-      resumeLater();
+      closeEar();
     };
     recognition.onresult = (event) => {
       if (isSpeaking() || holdRef.current) return;
@@ -203,9 +194,7 @@ export function useSophie(handlers: {
       latest = '';
       if (!armedRef.current || holdRef.current || isSpeaking()) return;
       if (!text) {
-        window.setTimeout(() => {
-          if (armedRef.current && !holdRef.current && !isSpeaking()) start();
-        }, 280);
+        closeEar();
         return;
       }
       accept(text);
@@ -224,14 +213,16 @@ export function useSophie(handlers: {
       return;
     }
     armedRef.current = true;
+    followUntilRef.current = Date.now() + 20_000;
     setArmed(true);
-    setPhase('standby');
+    setPhase('follow');
     start();
   }, [start, stop]);
 
   useEffect(() => {
     const release = () => {
       if (!armedRef.current) return;
+      awaitingSpeechRef.current = false;
       holdRef.current = false;
       if (dismissedRef.current || Date.now() >= followUntilRef.current) {
         dismissedRef.current = false;
