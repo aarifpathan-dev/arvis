@@ -14,7 +14,7 @@ export function DayCycleBar() {
           placeholder={callsign()}
           maxLength={24}
           onChange={(event) => setSpokenName(event.target.value)}
-          className="w-28 border border-rose-glow/40 bg-transparent px-2 py-1 text-rose-glow placeholder:text-dim"
+          className="w-28 border border-gold-glow/40 bg-transparent px-2 py-1 text-gold-glow placeholder:text-dim"
         />
       </label>
       <label className="flex items-center gap-2">

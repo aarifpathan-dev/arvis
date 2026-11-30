@@ -3,11 +3,12 @@
 @theme {
   --font-display: "Orbitron", ui-sans-serif, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --color-obsidian: #05080f;
-  --color-cyan-glow: #00f0ff;
+  --color-obsidian: #03060c;
+  --color-cyan-glow: #00e7ff;
   --color-amber-glow: #ffaa00;
-  --color-rose-glow: #ffb7d5;
-  --color-ink: #d7f7ff;
+  --color-gold-glow: #e8c56b;
+  --color-rose-glow: #e8c56b;
+  --color-ink: #d7f6ff;
   --color-dim: #8aa0b5;
   --animate-spin-slow: spin-slow 22s linear infinite;
   --animate-spin-fast: spin-slow 6s linear infinite;
@@ -29,20 +30,21 @@
 
 html {
   color-scheme: dark;
-  background: #05080f;
+  background: #03060c;
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
   overflow-x: hidden;
-  background-color: #05080f;
+  background-color: #03060c;
   background-image:
-    radial-gradient(ellipse at center, transparent 0%, #05080f 78%),
-    linear-gradient(rgba(0, 240, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(0, 240, 255, 0.045) 1px, transparent 1px);
-  background-size: auto, 48px 48px, 48px 48px;
-  color: #d7f7ff;
+    radial-gradient(ellipse at 50% -10%, rgba(0, 180, 255, 0.18), transparent 42%),
+    radial-gradient(ellipse at center, transparent 30%, #03060c 78%),
+    linear-gradient(rgba(0, 231, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 231, 255, 0.055) 1px, transparent 1px);
+  background-size: auto, auto, 36px 36px, 36px 36px;
+  color: #d7f6ff;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   -webkit-font-smoothing: antialiased;
 }
@@ -102,6 +104,37 @@ input {
   100% {
     transform: translateX(420%);
   }
+}
+
+.jarvis-plate {
+  background-color: rgba(3, 10, 18, 0.84);
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 231, 255, 0.32),
+    inset 0 0 28px rgba(0, 231, 255, 0.05),
+    0 0 22px rgba(0, 231, 255, 0.07);
+}
+
+.reactor-ticks {
+  background: repeating-conic-gradient(from 0deg, rgba(0, 231, 255, 0.95) 0 2.5deg, transparent 2.5deg 15deg);
+  -webkit-mask: radial-gradient(circle, transparent 66%, #000 68% 78%, transparent 80%);
+  mask: radial-gradient(circle, transparent 66%, #000 68% 78%, transparent 80%);
+}
+
+.reactor-core {
+  border-radius: 9999px;
+  background: radial-gradient(circle, #ffffff 0%, #c8fbff 16%, #00e7ff 42%, #04586a 74%);
+  box-shadow:
+    0 0 16px #00e7ff,
+    0 0 42px rgba(0, 231, 255, 0.55),
+    inset 0 0 10px #ffffff;
+}
+
+.reactor-core-live {
+  background: radial-gradient(circle, #fffdf6 0%, #ffe7a8 20%, #e8c56b 48%, #7a5a16 76%);
+  box-shadow:
+    0 0 18px #e8c56b,
+    0 0 40px rgba(0, 231, 255, 0.45),
+    inset 0 0 12px #fff;
 }
 
 .sophie-bar {

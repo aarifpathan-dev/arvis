@@ -34,45 +34,26 @@ export function ArcReactor({
       aria-label={awake ? 'Sleep Sophie' : 'Wake Sophie'}
       className="relative grid size-44 place-items-center sm:size-52"
     >
-      {awake && <span className="absolute -inset-3 rounded-full bg-rose-glow/10 blur-md" />}
+      <span className={cn('reactor-ticks absolute inset-0', !reduce && 'animate-spin-slow', pressure === 'threat' && 'opacity-100')} />
       <span
         className={cn(
-          'absolute inset-1 rounded-full border',
-          pressure === 'threat' ? 'border-amber-glow' : 'border-cyan-glow/40',
-          !reduce && (pressure === 'threat' ? 'animate-spin-fast' : pressure === 'clear' ? 'animate-spin-calm' : 'animate-spin-slow'),
+          'absolute inset-2 rounded-full border-2',
+          pressure === 'threat' ? 'border-amber-glow' : 'border-cyan-glow/70',
+          !reduce && (pressure === 'threat' ? 'animate-spin-fast' : 'animate-spin-rev'),
         )}
       />
-      <span
-        className={cn(
-          'absolute inset-5 rounded-full border border-dashed border-cyan-glow/50',
-          !reduce && (pressure === 'clear' ? 'animate-spin-calm' : 'animate-spin-rev'),
-        )}
-      />
-      <span className={cn('absolute inset-9 rounded-full border', live ? 'border-rose-glow' : 'border-amber-glow/80')} />
-      <span
-        className={cn(
-          'absolute inset-14 rounded-full bg-cyan-glow/10 shadow-[0_0_36px_rgba(0,240,255,0.35)]',
-          live && 'bg-rose-glow/20 shadow-[0_0_42px_rgba(255,183,213,0.55)]',
-          speaking && 'scale-125 bg-rose-glow/30 shadow-[0_0_56px_rgba(255,183,213,0.75)] transition-transform duration-300',
-          awake && !live && !speaking && 'shadow-[0_0_28px_rgba(0,240,255,0.28)]',
-        )}
-      />
+      <span className={cn('absolute inset-7 rounded-full border border-gold-glow/90', !reduce && 'animate-spin-slow')} />
+      <span className={cn('reactor-core absolute inset-12 sm:inset-14', (live || speaking) && 'reactor-core-live', speaking && 'scale-110 transition-transform duration-300')} />
       {!reduce &&
-        Array.from({ length: 12 }, (_, index) => (
+        Array.from({ length: 8 }, (_, index) => (
           <motion.span
             key={index}
-            className={cn('absolute top-1/2 left-1/2 w-px origin-center', live ? 'bg-rose-glow' : 'bg-cyan-glow')}
-            style={{ height: 14 }}
-            animate={{
-              rotate: index * 30,
-              y: -72,
-              scaleY: live ? [0.35, 1.35, 0.5] : awake ? 0.7 : 0.45,
-              opacity: live ? 1 : awake ? 0.7 : 0.35,
-            }}
-            transition={live ? { duration: 0.7, repeat: Infinity, delay: index * 0.04, ease: 'easeInOut' } : { duration: 0.2 }}
+            className="absolute top-1/2 left-1/2 h-2 w-3 origin-center bg-cyan-glow"
+            animate={{ rotate: index * 45, y: -86, opacity: awake ? 0.9 : 0.35 }}
+            transition={{ duration: 0.2 }}
           />
         ))}
-      <Mic className={cn('relative z-10', live ? 'text-rose-glow' : 'text-cyan-glow')} size={22} aria-hidden />
+      <Mic className="relative z-10 text-obsidian" size={18} aria-hidden />
     </button>
   );
 }

@@ -45,7 +45,7 @@ export function MissionPanel() {
                   <button
                     type="button"
                     onClick={() => openDossier(task.id)}
-                    className="min-h-11 border border-rose-glow/60 font-display text-[10px] tracking-[0.14em] text-rose-glow"
+                    className="min-h-11 border border-gold-glow/60 font-display text-[10px] tracking-[0.14em] text-gold-glow"
                   >
                     BRIEF
                   </button>

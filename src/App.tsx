@@ -16,7 +16,7 @@ function CommandCenterView() {
   const { mode } = useCommandCenter();
   return (
     <div className="relative min-h-dvh overflow-hidden px-3 py-3 sm:px-5 sm:py-5">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(0,240,255,0.16),transparent_42%),radial-gradient(ellipse_at_bottom_right,rgba(255,183,213,0.12),transparent_36%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(0,231,255,0.14),transparent_46%)]" />
       <div className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0,transparent_3px,rgba(0,240,255,0.035)_4px)]" />
       <div className="pointer-events-none fixed inset-3 z-40 hidden md:block" aria-hidden>
         <span className="absolute top-0 left-0 h-8 w-8 border-t border-l border-cyan-glow/40" />

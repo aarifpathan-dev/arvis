@@ -59,7 +59,7 @@ export function CommandDeck() {
     voice.phase === 'follow' ? 'I AM WITH YOU, SIR.' : voice.phase === 'standby' ? 'LISTENING FOR HEY SOPHIE' : 'TAP ONCE. THEN SAY HEY SOPHIE.';
 
   return (
-    <section className="hud-sweep hud-sheen relative border border-cyan-glow/40 bg-[rgba(6,12,22,0.72)] p-3 shadow-[inset_0_1px_0_rgba(0,240,255,0.35),0_0_32px_rgba(0,240,255,0.08)] backdrop-blur-md sm:p-5">
+    <section className="jarvis-plate hud-sweep hud-sheen relative border border-cyan-glow/40 p-3 backdrop-blur-md sm:p-5">
       <CornerMarks />
       <div className="grid items-center gap-4 lg:grid-cols-[auto_minmax(0,1fr)]">
         <div className="flex justify-center">
@@ -81,9 +81,9 @@ export function CommandDeck() {
         <div>
           <div className="flex items-center justify-between gap-3">
             <p className="font-display text-[10px] tracking-[0.32em] text-cyan-glow">SOPHIE // VOICE LINK</p>
-            <span className={cn('size-2 rounded-full', voice.armed ? 'bg-rose-glow shadow-[0_0_10px_#ffb7d5]' : 'bg-dim')} />
+            <span className={cn('size-2 rounded-full', voice.armed ? 'bg-gold-glow shadow-[0_0_10px_#e8c56b]' : 'bg-dim')} />
           </div>
-          <p className="mt-1 text-[11px] tracking-[0.14em] text-rose-glow">{caption}</p>
+          <p className="mt-1 text-[11px] tracking-[0.14em] text-gold-glow">{caption}</p>
           <div className="mt-3 flex h-6 items-end gap-1" aria-hidden>
             {Array.from({ length: 12 }, (_, index) => (
               <span
@@ -104,8 +104,8 @@ export function CommandDeck() {
             <label className="sr-only" htmlFor="command-input">
               A.R.V.I.S. command input
             </label>
-            <div className={cn('flex items-stretch border bg-black/45', voice.phase === 'follow' ? 'border-rose-glow/70' : 'border-cyan-glow/40')}>
-              <span className="grid place-items-center px-3 text-rose-glow" aria-hidden>
+            <div className={cn('flex items-stretch border bg-black/45', voice.phase === 'follow' ? 'border-gold-glow/70' : 'border-cyan-glow/40')}>
+              <span className="grid place-items-center px-3 text-gold-glow" aria-hidden>
                 ❯
               </span>
               <input
@@ -143,7 +143,7 @@ export function CommandDeck() {
             </div>
           </form>
           <p className="mt-2 text-[11px] leading-5 text-dim">
-            Say <span className="text-rose-glow">Hey Sophie</span>. She stays in the conversation, remembers the last order, and steps back when you say that will be all.
+            Say <span className="text-gold-glow">Hey Sophie</span>, then your sentence. She takes it when you pause, and she ignores the room until you call her again.
           </p>
         </div>
       </div>

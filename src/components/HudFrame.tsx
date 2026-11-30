@@ -4,10 +4,10 @@ import { cn } from '../lib/cn.ts';
 export function CornerMarks() {
   return (
     <>
-      <span className="pointer-events-none absolute top-0 left-0 h-2.5 w-2.5 border-t border-l border-cyan-glow" />
-      <span className="pointer-events-none absolute top-0 right-0 h-2.5 w-2.5 border-t border-r border-cyan-glow" />
-      <span className="pointer-events-none absolute bottom-0 left-0 h-2.5 w-2.5 border-b border-l border-cyan-glow" />
-      <span className="pointer-events-none absolute right-0 bottom-0 h-2.5 w-2.5 border-r border-b border-cyan-glow" />
+      <span className="pointer-events-none absolute top-0 left-0 h-3.5 w-3.5 border-t-2 border-l-2 border-cyan-glow" />
+      <span className="pointer-events-none absolute top-0 right-0 h-3.5 w-3.5 border-t-2 border-r-2 border-cyan-glow" />
+      <span className="pointer-events-none absolute bottom-0 left-0 h-3.5 w-3.5 border-b-2 border-l-2 border-cyan-glow" />
+      <span className="pointer-events-none absolute right-0 bottom-0 h-3.5 w-3.5 border-r-2 border-b-2 border-gold-glow" />
     </>
   );
 }
@@ -29,7 +29,7 @@ export function Panel({
     <section
       id={id}
       className={cn(
-        'hud-sheen relative border border-cyan-glow/30 bg-[rgba(6,12,22,0.78)] p-3 shadow-[inset_0_1px_0_rgba(0,240,255,0.25),0_0_24px_rgba(0,240,255,0.05)] backdrop-blur-md sm:p-4',
+        'jarvis-plate hud-sheen relative border border-cyan-glow/35 p-3 backdrop-blur-md sm:p-4',
         className,
       )}
     >

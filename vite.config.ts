@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { pathAndQuery, PayloadTooLarge, pickRequestHeaders, proxySupabase, readIncomingBody, writeProxyResult } from './server/supabaseProxy.ts';
+import { askSophie, type ClaudeTurn } from './server/claudeAide.ts';
 import { callerAllowed, readText, sendTelegramMessage } from './server/telegram.ts';
 
 function telegramDevApi(): Plugin {
@@ -50,6 +51,55 @@ function telegramDevApi(): Plugin {
               res.statusCode = 500;
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify({ ok: false }));
+            }
+          })();
+        });
+      });
+      server.middlewares.use('/api/claude', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ available: false }));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer | string) => {
+          chunks.push(Buffer.from(chunk));
+        });
+        req.on('end', () => {
+          void (async () => {
+            try {
+              const raw = Buffer.concat(chunks).toString('utf8');
+              const body: unknown = JSON.parse(raw);
+              const record = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+              const command = typeof record.command === 'string' ? record.command.trim() : '';
+              const board = typeof record.board === 'string' ? record.board : '';
+              const name = typeof record.name === 'string' && record.name.trim() ? record.name.trim() : 'Sir';
+              const history = Array.isArray(record.history)
+                ? record.history
+                    .map((turn) => {
+                      if (!turn || typeof turn !== 'object') return null;
+                      const item = turn as Record<string, unknown>;
+                      if ((item.role !== 'user' && item.role !== 'assistant') || typeof item.content !== 'string') return null;
+                      return { role: item.role, content: item.content } satisfies ClaudeTurn;
+                    })
+                    .filter((turn) => turn !== null)
+                : [];
+              if (!command) {
+                res.statusCode = 400;
+                res.setHeader('Content-Type', 'application/json');
+                res.end(JSON.stringify({ available: false, message: 'Missing command.' }));
+                return;
+              }
+              const advice = await askSophie(command, board, history, name);
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify(advice));
+            } catch (error) {
+              const message = error instanceof Error ? error.message.replace(/\s+/g, ' ').trim().slice(0, 180) : 'Claude is not ready.';
+              res.statusCode = 503;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ available: false, message }));
             }
           })();
         });

@@ -8,8 +8,8 @@ export function HoldCard() {
   if (!hold) return null;
   return createPortal(
     <div className="fixed inset-x-0 bottom-0 z-[55] px-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <section className="mx-auto w-full max-w-lg border border-rose-glow/50 bg-[rgba(8,16,28,0.94)] p-4">
-        <p className="font-display text-[10px] tracking-[0.22em] text-rose-glow">
+      <section className="mx-auto w-full max-w-lg border border-gold-glow/50 bg-[rgba(8,16,28,0.94)] p-4">
+        <p className="font-display text-[10px] tracking-[0.22em] text-gold-glow">
           {hold.kind === 'plan' ? 'PROPOSED ORDERS' : hold.kind === 'clash' ? 'TIME CONFLICT' : 'AWAITING A TIME'}
         </p>
         <p className="mt-3 text-sm leading-6 text-ink">{hold.speech}</p>

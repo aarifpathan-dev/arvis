@@ -33,6 +33,7 @@ import {
   type Pending,
   type PlanLine,
 } from '../lib/presence.ts';
+import { claudeAdvise } from '../lib/claudeBrain.ts';
 import { advise, groqConfigured, interpretCommand } from '../lib/groq.ts';
 import { matchHabit, parseOrder } from '../lib/orders.ts';
 import { speakLine, unlockSpeech } from '../lib/speech.ts';
@@ -443,9 +444,16 @@ export function CommandProvider({ children }: ProviderProps) {
           say(aside);
           return 'continue';
         }
-        if (groqConfigured()) {
-          try {
-            const advice = await advise(command, boardContext(tasksRef.current, habitsRef.current, new Date()), threadRef.current, callsign(), new Date());
+        try {
+            const board = boardContext(tasksRef.current, habitsRef.current, new Date());
+            const name = callsign();
+            let advice;
+            try {
+              advice = await claudeAdvise(command, board, threadRef.current, name);
+            } catch {
+              if (!groqConfigured()) throw new Error('local');
+              advice = await advise(command, board, threadRef.current, name, new Date());
+            }
             for (const action of advice.actions) {
               if (action.type === 'create' && action.title) {
                 const placed = await place(
@@ -490,7 +498,6 @@ export function CommandProvider({ children }: ProviderProps) {
           } catch {
             // The local parser still takes the order.
           }
-        }
         const order = parseOrder(command);
         if (order.kind === 'status') {
           say(morningBrief(tasksRef.current, habitsRef.current, new Date()).replace(`Good morning, ${callsign()}.`, `Here's how your day looks, ${callsign()}.`));
