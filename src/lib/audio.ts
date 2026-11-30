@@ -6,6 +6,39 @@ function audioConstructor(): typeof AudioContext | null {
   return window.AudioContext ?? webkit ?? null;
 }
 
+let speechSource: AudioBufferSourceNode | null = null;
+
+export function stopSpeechPlayback(): void {
+  try {
+    speechSource?.stop();
+  } catch {
+    // The buffer already finished.
+  }
+  speechSource = null;
+}
+
+export async function playSpeechBuffer(bytes: ArrayBuffer): Promise<void> {
+  unlockAudio();
+  if (!context) throw new Error('Audio is locked.');
+  const buffer = await context.decodeAudioData(bytes.slice(0));
+  stopSpeechPlayback();
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(context.destination);
+  speechSource = source;
+  await new Promise<void>((resolve, reject) => {
+    source.onended = () => {
+      if (speechSource === source) speechSource = null;
+      resolve();
+    };
+    try {
+      source.start();
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error('Playback failed.'));
+    }
+  });
+}
+
 export function unlockAudio(): void {
   const Ctor = audioConstructor();
   if (!Ctor) return;

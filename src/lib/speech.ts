@@ -1,3 +1,4 @@
+import { playSpeechBuffer, stopSpeechPlayback } from './audio.ts';
 import { callsign } from './callsign.ts';
 
 // Softer female voices first. "Natural" is not enough: Windows Aria is natural and still sounds bold.
@@ -55,8 +56,13 @@ export function unlockSpeech(): void {
   }
 }
 
-export function speakLine(phrase: string): void {
-  if (typeof speechSynthesis === 'undefined' || phrase.trim().length === 0) return;
+let generation = 0;
+
+function speakDevice(phrase: string, mine: number): void {
+  if (typeof speechSynthesis === 'undefined') {
+    if (mine === generation) markSpeaking(false);
+    return;
+  }
   const speak = () => {
     const voice = rankedVoice(speechSynthesis.getVoices());
     const tone = delivery(voice);
@@ -66,9 +72,15 @@ export function speakLine(phrase: string): void {
     utterance.pitch = tone.pitch;
     utterance.volume = tone.volume;
     if (voice) utterance.voice = voice;
-    utterance.onstart = () => markSpeaking(true);
-    utterance.onend = () => markSpeaking(false);
-    utterance.onerror = () => markSpeaking(false);
+    utterance.onstart = () => {
+      if (mine === generation) markSpeaking(true);
+    };
+    utterance.onend = () => {
+      if (mine === generation) markSpeaking(false);
+    };
+    utterance.onerror = () => {
+      if (mine === generation) markSpeaking(false);
+    };
     speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
   };
@@ -78,6 +90,33 @@ export function speakLine(phrase: string): void {
     return;
   }
   speak();
+}
+
+export function speakLine(phrase: string): void {
+  const text = phrase.trim();
+  if (!text) return;
+  const mine = ++generation;
+  stopSpeechPlayback();
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  markSpeaking(true);
+  void (async () => {
+    try {
+      const response = await fetch('/api/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.slice(0, 500) }),
+        signal: AbortSignal.timeout(12_000),
+      });
+      if (!response.ok || mine !== generation) throw new Error('shared voice');
+      const bytes = await response.arrayBuffer();
+      if (mine !== generation) return;
+      await playSpeechBuffer(bytes);
+      if (mine === generation) markSpeaking(false);
+    } catch {
+      if (mine !== generation) return;
+      speakDevice(text, mine);
+    }
+  })();
 }
 
 export function speakReminder(title: string): void {

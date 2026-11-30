@@ -4,6 +4,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { pathAndQuery, PayloadTooLarge, pickRequestHeaders, proxySupabase, readIncomingBody, writeProxyResult } from './server/supabaseProxy.ts';
 import { askSophie, type ClaudeTurn } from './server/claudeAide.ts';
+import { synthesizeSpeech } from './server/speech.ts';
 import { callerAllowed, readText, sendTelegramMessage } from './server/telegram.ts';
 
 function telegramDevApi(): Plugin {
@@ -49,6 +50,36 @@ function telegramDevApi(): Plugin {
               res.end(JSON.stringify(result));
             } catch {
               res.statusCode = 500;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ ok: false }));
+            }
+          })();
+        });
+      });
+      server.middlewares.use('/api/speech', (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: false }));
+          return;
+        }
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer | string) => {
+          chunks.push(Buffer.from(chunk));
+        });
+        req.on('end', () => {
+          void (async () => {
+            try {
+              const raw = Buffer.concat(chunks).toString('utf8');
+              const body: unknown = JSON.parse(raw);
+              const text = body && typeof body === 'object' && typeof (body as { text?: unknown }).text === 'string' ? (body as { text: string }).text : '';
+              const audio = await synthesizeSpeech(text);
+              res.statusCode = 200;
+              res.setHeader('Content-Type', 'audio/mpeg');
+              res.setHeader('Cache-Control', 'no-store');
+              res.end(audio);
+            } catch {
+              res.statusCode = 502;
               res.setHeader('Content-Type', 'application/json');
               res.end(JSON.stringify({ ok: false }));
             }
