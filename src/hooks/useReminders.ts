@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { alarmsHeld, isQuiet } from '../lib/daycycle.ts';
-import { stamp } from '../lib/time.ts';
+import { stamp, dayKey } from '../lib/time.ts';
 import { playChime } from '../lib/audio.ts';
 import { armBackgroundReminders, pushBrowserNotification, settleReminderNotifications, syncAppBadge } from '../lib/notifications.ts';
+import { claimNudge, nudgeClaimed } from '../lib/schedule.ts';
 import { pushTelegram } from '../lib/telegram.ts';
-import type { Task } from '../types.ts';
+import type { Habit, Task } from '../types.ts';
 
 const FIRED_KEY = 'arvis.fired';
 const memoryFired = new Set<string>();
@@ -33,19 +34,23 @@ function writeFired(keys: Set<string>): void {
 
 export function useReminders(
   tasks: Task[],
+  habits: Habit[],
   muted: boolean,
   getToken: () => string | null,
   onFire: (task: Task) => void,
+  onNudge: (habit: Habit) => void,
 ): void {
   const mutedRef = useRef(muted);
   const onFireRef = useRef(onFire);
+  const onNudgeRef = useRef(onNudge);
   const getTokenRef = useRef(getToken);
 
   useEffect(() => {
     mutedRef.current = muted;
     onFireRef.current = onFire;
+    onNudgeRef.current = onNudge;
     getTokenRef.current = getToken;
-  }, [muted, onFire, getToken]);
+  }, [muted, onFire, onNudge, getToken]);
 
   const scan = useCallback(() => {
     const fired = readFired();
@@ -70,13 +75,27 @@ export function useReminders(
       }
       onFireRef.current(task);
     }
+    const today = dayKey(new Date());
+    for (const habit of habits) {
+      if (!habit.nudge_at || habit.completions.includes(today) || nudgeClaimed(habit.id, new Date())) continue;
+      const [hour, minute] = habit.nudge_at.split(':').map(Number);
+      if (hour === undefined || minute === undefined) continue;
+      const when = new Date();
+      when.setHours(hour, minute, 0, 0);
+      if (when.getTime() > now || isQuiet(new Date()) || alarmsHeld() || mutedRef.current) continue;
+      claimNudge(habit.id, new Date());
+      playChime();
+      void pushBrowserNotification('A.R.V.I.S. // PROTOCOL', `${habit.name} is still open today.`, `habit:${habit.id}:${today}`);
+      void pushTelegram(`A.R.V.I.S. // ${habit.name} is still open today.`, getTokenRef.current());
+      onNudgeRef.current(habit);
+    }
     if (changed) writeFired(fired);
     const dueTags = tasks
       .filter((task) => !task.completed && task.reminder_at && new Date(task.reminder_at).getTime() <= Date.now())
       .map((task) => `${task.id}@${task.reminder_at}`);
     void syncAppBadge(dueTags.length);
     void settleReminderNotifications(dueTags);
-  }, [tasks]);
+  }, [tasks, habits]);
 
   useEffect(() => {
     const reminders = tasks
@@ -86,9 +105,19 @@ export function useReminders(
         title: task.title,
         at: new Date(task.reminder_at ?? '').getTime(),
       }))
-      .filter((item) => Number.isFinite(item.at) && item.at > Date.now())
-      .sort((left, right) => left.at - right.at);
-    armBackgroundReminders(reminders);
+      .filter((item) => Number.isFinite(item.at) && item.at > Date.now());
+    const todayKey = dayKey(new Date());
+    for (const habit of habits) {
+      if (!habit.nudge_at || habit.completions.includes(todayKey)) continue;
+      const [hour, minute] = habit.nudge_at.split(':').map(Number);
+      if (hour === undefined || minute === undefined) continue;
+      const when = new Date();
+      when.setHours(hour, minute, 0, 0);
+      if (when.getTime() <= Date.now()) continue;
+      reminders.push({ id: `habit:${habit.id}:${todayKey}`, title: `${habit.name} is still open`, at: when.getTime() });
+    }
+    reminders.sort((left, right) => left.at - right.at);
+    armBackgroundReminders(reminders, getTokenRef.current());
     scan();
     const nextAt = reminders[0]?.at;
     const delay = nextAt === undefined ? undefined : Math.max(0, nextAt - Date.now());
@@ -111,5 +140,5 @@ export function useReminders(
       document.removeEventListener('visibilitychange', onWake);
       navigator.serviceWorker?.removeEventListener('message', onOpen);
     };
-  }, [scan, tasks]);
+  }, [scan, tasks, habits]);
 }

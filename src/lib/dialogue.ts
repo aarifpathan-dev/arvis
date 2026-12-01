@@ -34,7 +34,7 @@ export function localAside(text: string, tasks: Task[], now: Date): string | nul
     return `I'm right here, ${name}. It's lovely to hear you.`;
   }
   if (/who are you|what(?:'s| is) your name/i.test(line)) return `I'm Sophie, ${name}. I'll look after the day with you.`;
-  if (/what can you do|^help\b/i.test(line)) return `Anything you need, ${name}. I can remember something, move it, close it, or tell you how the day looks.`;
+  if (/what can you do|^help\b/i.test(line)) return `Anything you need, ${name}. I can remember something, change it, repeat it, or take the last line back.`;
   if (/^thank(?:s| you)\b/i.test(line)) return `You're very welcome, ${name}. I'm here if you need me.`;
   if (/good (?:morning|evening|afternoon|night)/i.test(line)) {
     const open = tasks.filter((task) => !task.completed).length;

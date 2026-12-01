@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { BoardPressure } from '../lib/daycycle.ts';
 import type { HoldView, Lens } from '../lib/presence.ts';
-import type { LinkMode, SnoozePreset, Task, Habit } from '../types.ts';
+import type { LinkMode, Priority, RepeatRule, SnoozePreset, Task, Habit } from '../types.ts';
 
 export interface FocusSession {
   kind: 'task' | 'habit';
@@ -30,6 +30,9 @@ export interface CommandCenter {
   hold: HoldView | null;
   dossierId: string | null;
   weekly: string | null;
+  editingId: string | null;
+  leftovers: Task[];
+  leftoverOpen: boolean;
   toggleMute: () => void;
   setSpokenName: (name: string) => void;
   setLens: (lens: Lens) => void;
@@ -45,6 +48,12 @@ export interface CommandCenter {
   completeTask: (id: string) => void;
   snoozeTask: (id: string, preset: SnoozePreset) => void;
   deleteTask: (id: string) => void;
+  reviseTask: (id: string, patch: { title?: string; due_at?: string | null; reminder_at?: string | null; priority?: Priority; repeat?: RepeatRule | null }) => void;
+  editTask: (id: string) => void;
+  closeEditor: () => void;
+  settleLeftover: (id: string, action: 'keep' | 'today' | 'drop') => void;
+  dismissLeftovers: () => void;
+  setHabitNudge: (id: string, nudgeAt: string | null) => void;
   addHabit: (name: string) => Promise<void>;
   toggleHabit: (id: string, day: string) => void;
   deleteHabit: (id: string) => void;

@@ -12,17 +12,19 @@ export function createTask(userId: string, directive: Directive): Task {
     category: directive.category,
     completed: false,
     completed_at: null,
+    repeat: directive.repeat,
     created_at: timestamp,
     updated_at: timestamp,
   };
 }
 
-export function createHabit(userId: string, name: string): Habit {
+export function createHabit(userId: string, name: string, nudgeAt: string | null = null): Habit {
   return {
     id: crypto.randomUUID(),
     user_id: userId,
     name,
     completions: [],
+    nudge_at: nudgeAt,
     created_at: new Date().toISOString(),
   };
 }

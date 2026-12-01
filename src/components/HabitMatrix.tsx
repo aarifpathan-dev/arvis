@@ -8,7 +8,7 @@ import { Panel } from './HudFrame.tsx';
 
 export function HabitMatrix() {
   const now = useNow(30000);
-  const { habits, addHabit, toggleHabit, deleteHabit, startFocus } = useCommandCenter();
+  const { habits, addHabit, toggleHabit, deleteHabit, startFocus, setHabitNudge } = useCommandCenter();
   const [name, setName] = useState('');
   const days = lastSevenDays(now);
 
@@ -41,6 +41,13 @@ export function HabitMatrix() {
                   <p className={cn('text-[9px] tracking-[0.14em]', streak >= 7 ? 'text-cyan-glow' : 'text-amber-glow')}>
                     {streak >= 7 ? `LOCKED ${String(streak).padStart(2, '0')}` : `STREAK ${String(streak).padStart(2, '0')}`}
                   </p>
+                  <input
+                    type="time"
+                    aria-label={`Nudge time for ${habit.name}`}
+                    value={habit.nudge_at ?? ''}
+                    onChange={(event) => setHabitNudge(habit.id, event.target.value || null)}
+                    className="mt-1 w-full max-w-28 border border-cyan-glow/20 bg-transparent px-1 py-0.5 text-[10px] text-cyan-glow outline-none"
+                  />
                 </div>
                 <button
                   type="button"

@@ -27,6 +27,7 @@ function makeTask(
     category,
     completed,
     completed_at: completedAt ? completedAt.toISOString() : null,
+    repeat: null,
     created_at: timestamp,
     updated_at: timestamp,
   };
@@ -47,6 +48,7 @@ function makeHabit(name: string, completions: string[]): Habit {
     user_id: 'local',
     name,
     completions,
+    nudge_at: null,
     created_at: new Date().toISOString(),
   };
 }

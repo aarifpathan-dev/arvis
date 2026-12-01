@@ -1,5 +1,5 @@
 import { addHours, addMinutes, format, getISOWeek, getISOWeekYear } from 'date-fns';
-import type { Directive, Habit, Priority, Task } from '../types.ts';
+import type { Directive, Habit, Priority, RepeatRule, Task } from '../types.ts';
 import { callsign } from './callsign.ts';
 import { isOverdue } from './daycycle.ts';
 import { fallbackDirective, inferCategory, inferPriority } from './fallbackParser.ts';
@@ -9,7 +9,7 @@ import { dayKey, streakCount } from './time.ts';
 export type Lens = 'ALL' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'LATE';
 
 export type Pending =
-  | { kind: 'time'; title: string; priority: Priority; category: string }
+  | { kind: 'time'; title: string; priority: Priority; category: string; repeat: RepeatRule | null }
   | { kind: 'clash'; draft: Directive; suggested: string; other: string }
   | { kind: 'plan'; lines: PlanLine[] };
 
@@ -231,6 +231,7 @@ export function directiveFrom(title: string, due: Date | null, source: string): 
     priority: inferPriority(source),
     category: inferCategory(title),
     jarvis_reply: '',
+    repeat: null,
   };
 }
 

@@ -1,7 +1,9 @@
 import type { Directive, InterpretResult, Priority } from '../types.ts';
 import type { AideAction, AideTurn } from './dialogue.ts';
 import { fallbackDirective, inferCategory } from './fallbackParser.ts';
-import { confirmationFor, toLocalISO } from './time.ts';
+import { habitClock } from './revisions.ts';
+import { inferRepeat, repeatPhrase, stripScheduleWords } from './schedule.ts';
+import { confirmationFor, stamp, toLocalISO } from './time.ts';
 
 const PRIORITIES: readonly Priority[] = ['CRITICAL', 'HIGH', 'ROUTINE'];
 
@@ -83,6 +85,7 @@ function coerce(value: unknown): Directive {
     priority: asPriority(record.priority),
     category,
     jarvis_reply: reply || confirmationFor(due ? new Date(due) : null),
+    repeat: null,
   };
 }
 
@@ -186,16 +189,32 @@ export async function advise(command: string, board: string, history: AideTurn[]
   return { reply: reply || 'Of course. I have that for you.', actions };
 }
 
+function applyRepeat(command: string, directive: Directive): Directive {
+  const repeat = inferRepeat(command);
+  if (!repeat) return directive;
+  const stripped = stripScheduleWords(directive.title);
+  const title = stripped ? stripped.charAt(0).toUpperCase() + stripped.slice(1) : directive.title;
+  const due = directive.due_at ? new Date(directive.due_at) : null;
+  return {
+    ...directive,
+    title,
+    repeat,
+    jarvis_reply: due && !Number.isNaN(due.getTime()) ? `I'll remind you ${repeatPhrase(repeat)} at ${stamp(due, 'HH:mm')}.` : directive.jarvis_reply,
+  };
+}
+
 export async function interpretCommand(command: string, now = new Date()): Promise<InterpretResult> {
   const trimmed = command.trim();
   const habit = /^(?:habit|track|protocol)\s*[:-]?\s+(.+)$/i.exec(trimmed);
   if (habit?.[1]) {
-    const name = habit[1].trim().replace(/\s+/g, ' ').slice(0, 40);
-    if (name) {
+    const drafted = habitClock(habit[1]);
+    if (drafted.name) {
+      const when = drafted.nudge_at ? ` I'll ask at ${drafted.nudge_at} if the day is still open.` : '';
       return {
         kind: 'habit',
-        name,
-        jarvis_reply: `That's a lovely one. I've added ${name} for you.`,
+        name: drafted.name,
+        nudge_at: drafted.nudge_at,
+        jarvis_reply: `That's a lovely one. I've added ${drafted.name} for you.${when}`,
       };
     }
   }
@@ -205,13 +224,14 @@ export async function interpretCommand(command: string, now = new Date()): Promi
   }
 
   try {
-    const directive = await groqDirective(trimmed, now);
+    const directive = applyRepeat(trimmed, await groqDirective(trimmed, now));
     const timed = fallbackDirective(trimmed, now);
     if (timed.due_at && !directive.due_at) {
       directive.due_at = timed.due_at;
       directive.reminder_at = timed.reminder_at;
       directive.jarvis_reply = timed.jarvis_reply;
     }
+    if (!directive.repeat && timed.repeat) directive.repeat = timed.repeat;
     return { kind: 'task', directive, source: 'groq', degraded: false };
   } catch {
     return { kind: 'task', directive: fallbackDirective(trimmed, now), source: 'fallback', degraded: true };

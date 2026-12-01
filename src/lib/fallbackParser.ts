@@ -1,6 +1,7 @@
 import { addDays, addHours, addMinutes, startOfDay } from 'date-fns';
-import type { Directive, Priority } from '../types.ts';
-import { confirmationFor } from './time.ts';
+import type { Directive, Priority, RepeatRule } from '../types.ts';
+import { inferRepeat, repeatPhrase, stripScheduleWords } from './schedule.ts';
+import { confirmationFor, stamp } from './time.ts';
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
 
@@ -126,17 +127,36 @@ function cut(input: string, match: RegExpMatchArray): string {
   return `${input.slice(0, start)} ${input.slice(start + match[0].length)}`.replace(/\s+/g, ' ').trim();
 }
 
+function impliedRepeatTime(command: string, now: Date, rule: RepeatRule): Date | null {
+  let hour = 8;
+  if (/\bevery\s+night\b/i.test(command)) hour = 21;
+  else if (/\bevery\s+evening\b/i.test(command)) hour = 18;
+  let date = atClock(new Date(now), hour, 0, null);
+  if (!date) return null;
+  if (date.getTime() <= now.getTime()) date = addDays(date, 1);
+  if (rule === 'weekdays') {
+    while (date.getDay() === 0 || date.getDay() === 6) date = addDays(date, 1);
+  }
+  return date;
+}
+
 export function fallbackDirective(command: string, now: Date): Directive {
+  const repeat = inferRepeat(command);
   const when = findWhen(command, now);
-  const title = tidyTitle(when ? cut(command, when.match) : command);
-  const date = when?.date ?? null;
+  let date = when?.date ?? (repeat ? impliedRepeatTime(command, now, repeat) : null);
+  if (date && repeat === 'weekdays') {
+    while (date.getDay() === 0 || date.getDay() === 6) date = addDays(date, 1);
+  }
+  const title = tidyTitle(stripScheduleWords(when ? cut(command, when.match) : command));
   const iso = date ? date.toISOString() : null;
+  const reply = repeat && date ? `I'll remind you ${repeatPhrase(repeat)} at ${stamp(date, 'HH:mm')}.` : confirmationFor(date);
   return {
     title,
     due_at: iso,
     reminder_at: iso,
     priority: inferPriority(command),
     category: inferCategory(title),
-    jarvis_reply: confirmationFor(date),
+    jarvis_reply: reply,
+    repeat,
   };
 }

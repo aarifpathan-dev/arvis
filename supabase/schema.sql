@@ -82,3 +82,7 @@ create policy habits_delete_own on public.habits
 
 grant select, insert, update, delete on public.tasks to authenticated;
 grant select, insert, update, delete on public.habits to authenticated;
+
+alter table public.tasks add column if not exists repeat text check (repeat in ('daily', 'weekdays', 'weekly'));
+alter table public.tasks add column if not exists pinged_at timestamptz;
+alter table public.habits add column if not exists nudge_at text;

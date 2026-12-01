@@ -21,7 +21,7 @@ const SNOOZES: Array<[SnoozePreset, string]> = [
 export function TaskQueue() {
   const now = useNow();
   const reduce = useReducedMotion();
-  const { tasks, completeTask, snoozeTask, deleteTask, lens, setLens } = useCommandCenter();
+  const { tasks, completeTask, snoozeTask, deleteTask, editTask, lens, setLens } = useCommandCenter();
   const visible = tasks
     .filter((task) => (lens === 'LATE' ? isOverdue(task, now) : matchesFilter(task, lens, now)))
     .sort((a, b) => {
@@ -97,6 +97,7 @@ export function TaskQueue() {
                     <div className="flex flex-wrap items-center gap-2">
                       <PriorityTag priority={task.priority} />
                       <span className="text-[10px] tracking-[0.16em] text-dim">{task.category}</span>
+                      {task.repeat && <span className="text-[10px] tracking-[0.16em] text-cyan-glow">{task.repeat.toUpperCase()}</span>}
                     </div>
                     <h3 className={cn('mt-1 text-sm break-words text-ink', task.completed && 'text-dim line-through')}>{task.title}</h3>
                     <p className={cn('mt-1 text-[11px] tracking-wide', overdue ? 'text-amber-glow' : 'text-dim')}>
@@ -114,6 +115,13 @@ export function TaskQueue() {
                             {label}
                           </button>
                         ))}
+                      <button
+                        type="button"
+                        onClick={() => editTask(task.id)}
+                        className="min-h-9 border border-cyan-glow/30 px-2 text-[10px] tracking-[0.12em] text-cyan-glow"
+                      >
+                        EDIT
+                      </button>
                       <button
                         type="button"
                         aria-label={`Delete ${task.title}`}

@@ -1,4 +1,4 @@
-import type { Habit, Priority, Task } from '../types.ts';
+import type { Habit, Priority, RepeatRule, Task } from '../types.ts';
 import { buildSeedHabits, buildSeedTasks } from './seed.ts';
 import { supabase } from './supabase.ts';
 
@@ -13,6 +13,26 @@ export interface Repository {
   listHabits: () => Promise<Habit[]>;
   saveHabit: (habit: Habit) => Promise<void>;
   removeHabit: (id: string) => Promise<void>;
+}
+
+function asRepeat(value: unknown): RepeatRule | null {
+  return value === 'daily' || value === 'weekdays' || value === 'weekly' ? value : null;
+}
+
+function asNudge(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{2}:\d{2}$/.test(value) ? value : null;
+}
+
+export function hydrateTask(task: Task): Task {
+  return { ...task, repeat: asRepeat(task.repeat), priority: task.priority === 'CRITICAL' || task.priority === 'HIGH' || task.priority === 'ROUTINE' ? task.priority : 'ROUTINE' };
+}
+
+export function hydrateHabit(habit: Habit): Habit {
+  return {
+    ...habit,
+    completions: Array.isArray(habit.completions) ? habit.completions : [],
+    nudge_at: asNudge(habit.nudge_at),
+  };
 }
 
 function readList<T>(key: string): T[] | null {
@@ -42,7 +62,7 @@ export function loadLocalBoard(): { tasks: Task[]; habits: Habit[] } {
     const tasks = readList<Task>(TASKS_KEY);
     const habits = readList<Habit>(HABITS_KEY);
     if (tasks || habits || localStorage.getItem(SEEDED_KEY) === '1') {
-      return { tasks: tasks ?? [], habits: habits ?? [] };
+      return { tasks: (tasks ?? []).map(hydrateTask), habits: (habits ?? []).map(hydrateHabit) };
     }
     const seeded = { tasks: buildSeedTasks(), habits: buildSeedHabits() };
     writeJson(TASKS_KEY, seeded.tasks);
@@ -55,7 +75,7 @@ export function loadLocalBoard(): { tasks: Task[]; habits: Habit[] } {
 
 export const localRepository: Repository = {
   async listTasks() {
-    return loadLocalBoard().tasks;
+    return loadLocalBoard().tasks.map(hydrateTask);
   },
   async saveTask(task) {
     writeJson(TASKS_KEY, upsert(readList<Task>(TASKS_KEY) ?? [], task));
@@ -64,7 +84,7 @@ export const localRepository: Repository = {
     writeJson(TASKS_KEY, (readList<Task>(TASKS_KEY) ?? []).filter((task) => task.id !== id));
   },
   async listHabits() {
-    return loadLocalBoard().habits;
+    return loadLocalBoard().habits.map(hydrateHabit);
   },
   async saveHabit(habit) {
     writeJson(HABITS_KEY, upsert(readList<Habit>(HABITS_KEY) ?? [], habit));
@@ -94,6 +114,7 @@ function mapTask(row: Record<string, unknown>): Task {
     category: String(row.category ?? 'PERSONAL'),
     completed: Boolean(row.completed),
     completed_at: row.completed_at ? String(row.completed_at) : null,
+    repeat: asRepeat(row.repeat),
     created_at: String(row.created_at),
     updated_at: String(row.updated_at ?? row.created_at),
   };
@@ -106,6 +127,7 @@ function mapHabit(row: Record<string, unknown>): Habit {
     user_id: String(row.user_id),
     name: String(row.name),
     completions,
+    nudge_at: asNudge(row.nudge_at),
     created_at: String(row.created_at),
   };
 }

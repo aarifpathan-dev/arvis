@@ -1,4 +1,7 @@
 import { AlertModal } from './components/AlertModal.tsx';
+import { DayClock } from './components/DayClock.tsx';
+import { LeftoverCard } from './components/LeftoverCard.tsx';
+import { TaskEditor } from './components/TaskEditor.tsx';
 import { CommandDeck } from './components/CommandDeck.tsx';
 import { LeftFlank, RightFlank } from './components/FlankCards.tsx';
 import { DayCycleBar } from './components/DayCycleBar.tsx';
@@ -32,6 +35,7 @@ function CommandCenterView() {
             <RightFlank />
           </div>
         </div>
+        <DayClock />
         <MissionPanel />
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,0.85fr)]">
           <TaskQueue />
@@ -42,6 +46,8 @@ function CommandCenterView() {
         </footer>
       </main>
       <AlertModal />
+      <LeftoverCard />
+      <TaskEditor />
       <FocusProtocol />
       <DebriefCard />
       <HoldCard />

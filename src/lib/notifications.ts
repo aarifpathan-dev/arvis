@@ -76,10 +76,10 @@ export async function settleReminderNotifications(openTags: string[]): Promise<v
   }
 }
 
-export function armBackgroundReminders(reminders: ArmedReminder[]): void {
+export function armBackgroundReminders(reminders: ArmedReminder[], token: string | null = null): void {
   const worker = navigator.serviceWorker;
   if (!worker) return;
   void worker.getRegistration().then((registration) => {
-    registration?.active?.postMessage({ type: 'arvis-arm', reminders });
+    registration?.active?.postMessage({ type: 'arvis-arm', reminders, token });
   });
 }

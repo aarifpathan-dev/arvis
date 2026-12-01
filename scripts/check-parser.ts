@@ -1,4 +1,6 @@
 import { fallbackDirective } from '../src/lib/fallbackParser.ts';
+import { parseRevision } from '../src/lib/revisions.ts';
+import { nextOccurrence } from '../src/lib/schedule.ts';
 
 const now = new Date(2026, 10, 28, 15, 49, 0);
 let failed = 0;
@@ -49,5 +51,24 @@ assert(meeting.priority === 'HIGH', 'important is high');
 assert(meeting.title === 'Call the client', `meeting title ${meeting.title}`);
 assert(meeting.category === 'WORK', 'call is work');
 assert(meetingDue !== null && meetingDue.getDate() === 29 && meetingDue.getHours() === 9, 'tomorrow 09:00');
+
+const medicine = fallbackDirective('every weekday at 8 take the medicine', now);
+const medicineDue = medicine.due_at ? new Date(medicine.due_at) : null;
+assert(medicine.repeat === 'weekdays', `repeat ${medicine.repeat}`);
+assert(medicine.title === 'Take the medicine', `medicine title ${medicine.title}`);
+assert(medicineDue !== null && medicineDue.getHours() === 8 && medicineDue.getDay() === 1, 'next weekday 08:00');
+assert(medicine.jarvis_reply.includes('every weekday'), medicine.jarvis_reply);
+
+const undo = parseRevision('scratch that', now);
+assert(undo?.kind === 'undo', 'scratch that');
+const pushed = parseRevision('push the client call to 4', now);
+assert(pushed?.kind === 'when' && pushed.when.getHours() === 16, `push to 4 -> ${pushed && pushed.kind === 'when' ? pushed.when.getHours() : 'none'}`);
+const critical = parseRevision('make that critical', now);
+assert(critical?.kind === 'priority' && critical.priority === 'CRITICAL', 'make critical');
+const rolledNext = nextOccurrence('weekdays', new Date(2026, 10, 28, 8, 0, 0), now);
+assert(rolledNext.getDay() === 1 && rolledNext.getHours() === 8, 'next weekday after Saturday afternoon');
+
+const once = fallbackDirective('buy milk', now);
+assert(once.repeat === null, 'milk does not repeat');
 
 if (failed > 0) process.exit(1);

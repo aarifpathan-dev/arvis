@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AuthGate } from '../components/AuthGate.tsx';
 import { BootScreen } from '../components/BootScreen.tsx';
 import { useReminders } from '../hooks/useReminders.ts';
@@ -37,13 +37,14 @@ import {
 import { claudeAdvise } from '../lib/claudeBrain.ts';
 import { advise, groqConfigured, interpretCommand } from '../lib/groq.ts';
 import { matchHabit, parseOrder } from '../lib/orders.ts';
+import { parseRevision } from '../lib/revisions.ts';
+import { clockToday, inferRepeat, listLeftovers, nextOccurrence, rememberKept, repeatPhrase } from '../lib/schedule.ts';
 import { speakLine, unlockSpeech } from '../lib/speech.ts';
-import { dayKey, streakCount } from '../lib/time.ts';
+import { dayKey, snoozeTarget, stamp, streakCount } from '../lib/time.ts';
 import { createHabit, createTask } from '../lib/factory.ts';
 import { requestNotificationPermission } from '../lib/notifications.ts';
 import { getRepository, loadLocalBoard, migrateLocalToCloud } from '../lib/repository.ts';
 import { cloudEnabled, supabase } from '../lib/supabase.ts';
-import { snoozeTarget } from '../lib/time.ts';
 import { fallbackDirective } from '../lib/fallbackParser.ts';
 import type { Directive, Habit, SnoozePreset, Task } from '../types.ts';
 import { CommandContext } from './context.ts';
@@ -93,6 +94,11 @@ export function CommandProvider({ children }: ProviderProps) {
   const [lens, setLensState] = useState<Lens>('TODAY');
   const [dossierId, setDossierId] = useState<string | null>(null);
   const [weekly, setWeekly] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [leftoverOpen, setLeftoverOpen] = useState(false);
+  const [keptTick, setKeptTick] = useState(0);
+  const offeredDay = useRef('');
+  const lastCreatedRef = useRef<string | null>(null);
   const [spokenName, setSpokenNameState] = useState(callsign);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -104,6 +110,14 @@ export function CommandProvider({ children }: ProviderProps) {
   const tokenRef = useRef<string | null>(null);
   const bannerTimer = useRef<number | null>(null);
   const submittingRef = useRef(false);
+
+  useEffect(() => {
+    try {
+      lastCreatedRef.current = sessionStorage.getItem('arvis.lastCreated');
+    } catch {
+      lastCreatedRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     tasksRef.current = tasks;
@@ -212,6 +226,11 @@ export function CommandProvider({ children }: ProviderProps) {
       announce(text);
       if (!muted) speakLine(text);
     }
+    const missed = listLeftovers(tasks, now);
+    if (!isQuiet(now) && missed.length > 0 && offeredDay.current !== dayKey(now)) {
+      offeredDay.current = dayKey(now);
+      setLeftoverOpen(true);
+    }
     if (debriefDue(now)) setDebrief((current) => current ?? debriefCopy(tasks, habits, now));
     if (weeklyDue(now)) {
       const text = weeklyCopy(tasks, habits, now);
@@ -238,7 +257,16 @@ export function CommandProvider({ children }: ProviderProps) {
     overdueRef.current = count;
   }, [tasks, muted, announce]);
 
-  useReminders(tasks, muted, () => tokenRef.current, enqueueAlert);
+  const nudgeHabit = useCallback(
+    (habit: Habit) => {
+      const text = `${habit.name} is still open today, ${callsign()}. A small nudge, whenever you're ready.`;
+      announce(text);
+      if (!muted && !isQuiet(new Date())) speakLine(text);
+    },
+    [announce, muted],
+  );
+
+  useReminders(tasks, habits, muted, () => tokenRef.current, enqueueAlert, nudgeHabit);
 
   const updateTask = useCallback(
     (id: string, patch: Partial<Task>) => {
@@ -261,6 +289,18 @@ export function CommandProvider({ children }: ProviderProps) {
     (id: string) => {
       const current = tasksRef.current.find((task) => task.id === id);
       if (!current) return;
+      if (!current.completed && current.repeat) {
+        const anchor = current.due_at ? new Date(current.due_at) : new Date();
+        const next = nextOccurrence(current.repeat, anchor, new Date());
+        const iso = next.toISOString();
+        updateTask(id, { due_at: iso, reminder_at: iso, completed: false, completed_at: null });
+        setAlerts((queue) => queue.filter((task) => task.id !== id));
+        noteCompletion(current.title, new Date());
+        const line = `Done for now, ${callsign()}. I'll ask again ${repeatPhrase(current.repeat)} at ${stamp(next, 'HH:mm')}.`;
+        announce(line);
+        if (!muted && !isQuiet(new Date())) speakLine(line);
+        return;
+      }
       const completed = !current.completed;
       updateTask(id, { completed, completed_at: completed ? new Date().toISOString() : null });
       if (completed) {
@@ -268,7 +308,7 @@ export function CommandProvider({ children }: ProviderProps) {
         setAlerts((queue) => queue.filter((task) => task.id !== id));
       }
     },
-    [updateTask],
+    [announce, muted, updateTask],
   );
 
   const snoozeTask = useCallback(
@@ -334,6 +374,12 @@ export function CommandProvider({ children }: ProviderProps) {
           await getRepository().saveTask(task);
           setTasks((prev) => [task, ...prev]);
           lastSubjectRef.current = task.id;
+          lastCreatedRef.current = task.id;
+          try {
+            sessionStorage.setItem('arvis.lastCreated', task.id);
+          } catch {
+            // Undo still works until the page reloads.
+          }
           return 'saved';
         };
         const pending = pendingRef.current;
@@ -341,7 +387,7 @@ export function CommandProvider({ children }: ProviderProps) {
           if (pending.kind === 'plan') {
             for (const line of pending.lines) {
               await place(
-                { title: line.title, due_at: line.due_at, reminder_at: line.due_at, priority: line.priority, category: line.category, jarvis_reply: '' },
+                { title: line.title, due_at: line.due_at, reminder_at: line.due_at, priority: line.priority, category: line.category, jarvis_reply: '', repeat: null },
                 true,
               );
             }
@@ -371,6 +417,7 @@ export function CommandProvider({ children }: ProviderProps) {
             const directive = directiveFrom(pending.title, when, command);
             directive.priority = pending.priority;
             directive.category = pending.category;
+            directive.repeat = pending.repeat;
             const placed = await place(directive, false);
             if (placed === 'held' && pendingRef.current?.kind === 'clash') {
               say(clashSpeech(pendingRef.current.other, new Date(pendingRef.current.suggested)));
@@ -378,7 +425,11 @@ export function CommandProvider({ children }: ProviderProps) {
             }
             pendingRef.current = null;
             setHold(null);
-            say(`Lovely. I'll remind you at ${clockLabel(when)}, ${callsign()}.`);
+            say(
+              pending.repeat
+                ? `Lovely. I'll remind you ${repeatPhrase(pending.repeat)} at ${clockLabel(when)}, ${callsign()}.`
+                : `Lovely. I'll remind you at ${clockLabel(when)}, ${callsign()}.`,
+            );
             return 'continue';
           }
         }
@@ -430,11 +481,109 @@ export function CommandProvider({ children }: ProviderProps) {
           say(dossierLine(found, new Date()));
           return 'continue';
         }
+        const revision = parseRevision(command, new Date());
+        if (revision) {
+          if (revision.kind === 'undo') {
+            const id = lastCreatedRef.current;
+            const last = id ? tasksRef.current.find((item) => item.id === id) : undefined;
+            if (!last) {
+              say(`I don't have a line to take back, ${callsign()}.`);
+              return 'continue';
+            }
+            lastCreatedRef.current = null;
+            try {
+              sessionStorage.removeItem('arvis.lastCreated');
+            } catch {
+              // The task is still removed from the board.
+            }
+            deleteTask(last.id);
+            say(`I've taken ${last.title} back, ${callsign()}.`);
+            return 'continue';
+          }
+          if (revision.kind === 'nudge') {
+            const habit = matchHabit(habitsRef.current, revision.query);
+            if (!habit) {
+              say(`I couldn't find that habit, ${callsign()}.`);
+              return 'continue';
+            }
+            const next = { ...habit, nudge_at: revision.time };
+            setHabits((prev) => prev.map((item) => (item.id === habit.id ? next : item)));
+            void getRepository().saveHabit(next);
+            say(
+              revision.time
+                ? `I'll ask about ${habit.name} at ${revision.time} if the day is still open, ${callsign()}.`
+                : `I won't nudge ${habit.name} anymore, ${callsign()}.`,
+            );
+            return 'continue';
+          }
+          const foundTask = resolveTask(tasksRef.current, revision.query, lastSubjectRef.current);
+          if (!foundTask) {
+            say(`I couldn't find that one, ${callsign()}.`);
+            return 'continue';
+          }
+          lastSubjectRef.current = foundTask.id;
+          if (revision.kind === 'priority') {
+            updateTask(foundTask.id, { priority: revision.priority });
+            say(`I've marked ${foundTask.title} as ${revision.priority.toLowerCase()}, ${callsign()}.`);
+            return 'continue';
+          }
+          if (revision.kind === 'rename') {
+            updateTask(foundTask.id, { title: revision.title });
+            say(`I'll call that ${revision.title} now, ${callsign()}.`);
+            return 'continue';
+          }
+          if (revision.kind === 'when') {
+            const iso = revision.when.toISOString();
+            updateTask(foundTask.id, { due_at: iso, reminder_at: iso });
+            setAlerts((queue) => queue.filter((task) => task.id !== foundTask.id));
+            say(`I've moved ${foundTask.title} to ${clockLabel(revision.when)}, ${callsign()}.`);
+            return 'continue';
+          }
+          if (revision.kind === 'today') {
+            const iso = clockToday(foundTask.due_at ?? new Date().toISOString(), new Date()).toISOString();
+            updateTask(foundTask.id, { due_at: iso, reminder_at: iso });
+            rememberKept(foundTask.id, new Date());
+            setKeptTick((value) => value + 1);
+            setAlerts((queue) => queue.filter((task) => task.id !== foundTask.id));
+            say(`I've brought ${foundTask.title} onto today, ${callsign()}.`);
+            return 'continue';
+          }
+          if (revision.kind === 'keep') {
+            rememberKept(foundTask.id, new Date());
+            setKeptTick((value) => value + 1);
+            say(`I'll leave ${foundTask.title} where it is, ${callsign()}.`);
+            return 'continue';
+          }
+          if (revision.kind === 'repeat') {
+            const anchor = foundTask.due_at ? new Date(foundTask.due_at) : new Date();
+            const next = nextOccurrence(revision.repeat, anchor, new Date());
+            const iso = foundTask.due_at && new Date(foundTask.due_at).getTime() > Date.now() ? foundTask.due_at : next.toISOString();
+            updateTask(foundTask.id, { repeat: revision.repeat, due_at: iso, reminder_at: iso });
+            say(`I'll repeat ${foundTask.title} ${repeatPhrase(revision.repeat)}, ${callsign()}.`);
+            return 'continue';
+          }
+          if (foundTask.repeat) {
+            const anchor = foundTask.due_at ? new Date(foundTask.due_at) : new Date();
+            const end = new Date();
+            end.setHours(23, 59, 0, 0);
+            const next = nextOccurrence(foundTask.repeat, anchor, end);
+            updateTask(foundTask.id, { due_at: next.toISOString(), reminder_at: next.toISOString() });
+            rememberKept(foundTask.id, new Date());
+            setKeptTick((value) => value + 1);
+            say(`I've skipped ${foundTask.title} ahead to ${clockLabel(next)}, ${callsign()}.`);
+            return 'continue';
+          }
+          rememberKept(foundTask.id, new Date());
+          setKeptTick((value) => value + 1);
+          deleteTask(foundTask.id);
+          say(`I've dropped ${foundTask.title}, ${callsign()}.`);
+          return 'continue';
+        }
         if (wantsReminder(command)) {
           const drafted = fallbackDirective(command, new Date());
           if (!drafted.due_at) {
             const speech = `Of course, ${callsign()}. What time would you like?`;
-            pendingRef.current = { kind: 'time', title: drafted.title, priority: drafted.priority, category: drafted.category };
+            pendingRef.current = { kind: 'time', title: drafted.title, priority: drafted.priority, category: drafted.category, repeat: drafted.repeat };
             setHold({ kind: 'time', speech, lines: [] });
             say(speech);
             return 'continue';
@@ -467,6 +616,7 @@ export function CommandProvider({ children }: ProviderProps) {
                     priority: action.priority,
                     category: action.category || 'PERSONAL',
                     jarvis_reply: advice.reply,
+                    repeat: inferRepeat(command),
                   },
                   false,
                 );
@@ -553,7 +703,7 @@ export function CommandProvider({ children }: ProviderProps) {
         for (const clause of clauses) {
           const result = await interpretCommand(clause, new Date());
           if (result.kind === 'habit') {
-            const habit = createHabit(owner, result.name);
+            const habit = createHabit(owner, result.name, result.nudge_at);
             await getRepository().saveHabit(habit);
             setHabits((prev) => [habit, ...prev]);
             replies.push(result.jarvis_reply);
@@ -577,7 +727,7 @@ export function CommandProvider({ children }: ProviderProps) {
         setSubmitting(false);
       }
     },
-    [announce, completeTask, muted, snoozeTask],
+    [announce, completeTask, deleteTask, muted, snoozeTask, updateTask],
   );
 
   const addHabit = useCallback(
@@ -606,6 +756,67 @@ export function CommandProvider({ children }: ProviderProps) {
         .catch(() => {
           setDegraded(true);
           announce('Sync fault. Protocol matrix was not saved.');
+          void refresh();
+        });
+    },
+    [announce, refresh],
+  );
+
+  const reviseTask = useCallback(
+    (id: string, patch: { title?: string; due_at?: string | null; reminder_at?: string | null; priority?: Task['priority']; repeat?: Task['repeat'] }) => {
+      updateTask(id, patch);
+      setAlerts((queue) => queue.filter((task) => task.id !== id));
+      lastSubjectRef.current = id;
+      setEditingId(null);
+    },
+    [updateTask],
+  );
+
+  const settleLeftover = useCallback(
+    (id: string, action: 'keep' | 'today' | 'drop') => {
+      const found = tasksRef.current.find((task) => task.id === id);
+      if (!found) return;
+      const now = new Date();
+      rememberKept(id, now);
+      setKeptTick((value) => value + 1);
+      if (action === 'keep') return;
+      if (action === 'today') {
+        const iso = clockToday(found.due_at ?? now.toISOString(), now).toISOString();
+        updateTask(id, { due_at: iso, reminder_at: iso });
+        setAlerts((queue) => queue.filter((task) => task.id !== id));
+        return;
+      }
+      if (found.repeat) {
+        const anchor = found.due_at ? new Date(found.due_at) : now;
+        const end = new Date(now);
+        end.setHours(23, 59, 0, 0);
+        const next = nextOccurrence(found.repeat, anchor, end);
+        updateTask(id, { due_at: next.toISOString(), reminder_at: next.toISOString() });
+        return;
+      }
+      deleteTask(id);
+    },
+    [deleteTask, updateTask],
+  );
+
+  const dismissLeftovers = useCallback(() => {
+    const now = new Date();
+    for (const task of listLeftovers(tasksRef.current, now)) rememberKept(task.id, now);
+    setKeptTick((value) => value + 1);
+    setLeftoverOpen(false);
+  }, []);
+
+  const setHabitNudge = useCallback(
+    (id: string, nudgeAt: string | null) => {
+      const current = habitsRef.current.find((habit) => habit.id === id);
+      if (!current) return;
+      const next = { ...current, nudge_at: nudgeAt };
+      setHabits((prev) => prev.map((habit) => (habit.id === id ? next : habit)));
+      void getRepository()
+        .saveHabit(next)
+        .catch(() => {
+          setDegraded(true);
+          announce('Sync fault. The nudge was not saved.');
           void refresh();
         });
     },
@@ -763,6 +974,8 @@ export function CommandProvider({ children }: ProviderProps) {
         ? 'UPLINK // DEGRADED'
         : 'ONLINE // SYNCED';
 
+  const leftovers = useMemo(() => listLeftovers(tasks, new Date()), [tasks, keptTick]);
+
   const value: CommandCenter = {
     mode: cloudEnabled ? 'cloud' : 'local',
     status,
@@ -783,6 +996,9 @@ export function CommandProvider({ children }: ProviderProps) {
     hold,
     dossierId,
     weekly,
+    editingId,
+    leftovers,
+    leftoverOpen,
     toggleMute,
     setSpokenName,
     setLens: setLensState,
@@ -798,6 +1014,12 @@ export function CommandProvider({ children }: ProviderProps) {
     completeTask,
     snoozeTask,
     deleteTask,
+    reviseTask,
+    editTask: setEditingId,
+    closeEditor: () => setEditingId(null),
+    settleLeftover,
+    dismissLeftovers,
+    setHabitNudge,
     addHabit,
     toggleHabit,
     deleteHabit,

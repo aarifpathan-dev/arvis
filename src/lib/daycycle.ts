@@ -1,5 +1,6 @@
 import type { Habit, Task } from '../types.ts';
 import { callsign } from './callsign.ts';
+import { listLeftovers } from './schedule.ts';
 import { dayKey, streakCount } from './time.ts';
 
 const BRIEFED = 'arvis.briefed';
@@ -70,6 +71,9 @@ export function morningBrief(tasks: Task[], habits: Habit[], now: Date): string 
   else lines.push('Nothing is pressing. You have a clear start.');
   if (atRisk) lines.push(`${atRisk.habit.name} is on a ${atRisk.streak} day streak, and today is still open for it.`);
   else lines.push('Your habits are in a good place.');
+  const missed = listLeftovers(tasks, now);
+  if (missed.length === 1) lines.push(`${missed[0]?.title ?? 'One task'} is still open from earlier. You can keep it, move it to today, or drop it.`);
+  else if (missed.length > 1) lines.push(`${missed.length} are still open from earlier. You can keep them, move them to today, or drop them.`);
   return lines.join(' ');
 }
 
